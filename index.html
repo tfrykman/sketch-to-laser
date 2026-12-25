@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch to laser file</title>
+<meta name="claude:search" content="A step-by-step tool that turns a photo of a hand sketch into an SVG file for a laser cutter. A person picks a photo, checks the paper corners, answers picture questions about unclear lines, marks lines cut or etch, and saves the file at real size. Soft raised stone-colored buttons, very large text, pencil-yellow main buttons, red cut and blue etch lines. Also: image tracer, vectorizer, centerline trace.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<style>
+/* soft raised surfaces, with a real outline and dark text so nothing depends on faint shadows */
+:root{color-scheme:light dark;--bg:light-dark(#e8e4de,#2c2a28);--ink:light-dark(#1b1917,#f7f4ef);--soft:light-dark(#4d4843,#cfc8be);--line:light-dark(#8a837a,#8d867d);--hi:light-dark(#fff,#3f3c39);--lo:light-dark(#bdb6ac,#171615);--pencil:#ffc62b;--red:light-dark(#c40d16,#ff7a73);
+--up:6px 6px 14px var(--lo),-6px -6px 14px var(--hi);--in:inset 4px 4px 9px var(--lo),inset -4px -4px 9px var(--hi)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:20px/1.5 "Atkinson Hyperlegible",Verdana,sans-serif;overflow-x:clip}
+h1{font-size:26px;line-height:1.1;margin:0}h2{font-size:clamp(28px,4.4vw,38px);line-height:1.12;margin:0 0 6px}h2:focus{outline:none}p{margin:0}
+button,.btn,select,input[type=number],input[type=text]{font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:16px;min-height:60px;padding:10px 20px}
+button,.btn{cursor:pointer;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:12px;box-shadow:var(--up);transition:box-shadow .16s,transform .16s,background .16s}
+button:active:not(:disabled),.btn:active,[aria-pressed=true]{box-shadow:var(--in);transform:scale(.98)}
+button:disabled{opacity:.5;cursor:default;box-shadow:none}
+.main{background:var(--pencil);color:#1b1917;border-color:#1b1917;font-size:22px;min-height:68px;padding:12px 30px}.main:active:not(:disabled){box-shadow:inset 4px 4px 9px #c08f00,inset -4px -4px 9px #ffe08a}
+select,input[type=number],input[type=text]{width:100%;box-shadow:var(--in)}
+:focus-visible,.btn:focus-within{outline:4px solid light-dark(#1557c0,#8fbcff);outline-offset:3px}
+label{display:block;font-weight:700}svg.i{width:30px;height:30px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;max-width:1180px;margin:auto;padding:18px max(3vw,16px) 6px}header div{display:flex;gap:12px}header button{min-height:52px;padding:8px 18px;font-size:18px}
+#steps{list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;max-width:1180px;margin:auto;padding:14px max(3vw,16px) 10px}
+#steps li{display:flex;align-items:center;gap:12px;font-weight:700;color:var(--soft)}#steps b{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line);box-shadow:var(--up);transition:background .3s}
+#steps .on{color:var(--ink)}#steps .on b{background:var(--pencil);color:#1b1917;border-color:#1b1917}#steps .ok b{box-shadow:var(--in);animation:pop .4s}@keyframes pop{40%{transform:scale(1.22)}}
+@media(max-width:700px){#steps{gap:6px}#steps li{flex-direction:column;gap:4px;font-size:16px;text-align:center}}
+main{max-width:1180px;margin:auto;padding:14px max(3vw,16px) 150px}.lead{color:var(--soft);max-width:60ch}
+section{animation:slide .3s ease-out}@keyframes slide{from{opacity:.3;transform:translateY(12px)}}
+#s1 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px;align-items:center;margin-top:10px}@media(max-width:760px){#s1 .cols{grid-template-columns:minmax(0,1fr)}}
+#s1 .stack{display:grid;gap:20px;justify-items:stretch;margin-top:26px}#s1 .main{min-height:92px;font-size:25px}.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.pic1{width:100%;height:auto;display:block}
+</style>
+<header><h1>Sketch to laser file</h1><div><button id="new" hidden>New sketch</button><button id="helpb">Help</button></div></header>
+<ol id="steps" aria-label="Steps"><li><b>1</b>Photo</li><li><b>2</b>Paper</li><li><b>3</b>Lines</li><li><b>4</b>Save</li></ol>
+<style>
+#goal{max-width:1180px;margin:6px auto 0;padding:0 max(3vw,16px)}#goal div{display:flex;align-items:center;gap:16px;border:1.5px solid var(--line);border-radius:18px;box-shadow:var(--in);padding:12px 14px 12px 20px;font-weight:700;line-height:1.3}#goal span{flex:1}#goal button{min-height:50px;padding:6px 16px;flex:none}#goal span.new{animation:slide .35s ease-out}
+.nudge{animation:nu 1.3s ease-in-out infinite}@keyframes nu{50%{box-shadow:0 0 0 9px #ffc62b99,var(--up)}}
+#tour{background:none;border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;box-shadow:none;overflow:hidden;animation:none!important}#tour::backdrop{background:none}
+#hole{position:fixed;border-radius:22px;border:4px solid #ffc62b;box-shadow:0 0 0 200vmax #1b1917b8;transition:all .3s ease-out}
+#tip{position:fixed;width:min(460px,calc(100vw - 24px));background:var(--bg);color:var(--ink);border:2px solid #ffc62b;border-radius:22px;padding:20px 22px;transition:top .3s ease-out,left .3s ease-out}#tip h3{margin:0 0 4px;font-size:25px;line-height:1.15}#tip small{font-size:17px;color:var(--soft)}#tip .acts{margin-top:16px;align-items:center;justify-content:space-between}#tip .main{min-height:58px;font-size:20px;padding:8px 22px}#tip .skip{min-height:50px;box-shadow:none;border:0;text-decoration:underline;font-weight:400;padding:6px}
+#hand{position:fixed;width:64px;height:64px;pointer-events:none;filter:drop-shadow(0 3px 4px #0008)}#hand path{fill:#fff;stroke:#1b1917;stroke-width:2.2;stroke-linejoin:round}#hand.tap{animation:tap 1.3s ease-in-out infinite}@keyframes tap{45%,60%{transform:translateY(10px) scale(.86)}}#hand.drag{animation:dr 2s ease-in-out infinite}@keyframes dr{0%{transform:translate(38px,30px)}15%{transform:translate(38px,30px) scale(.86)}70%,85%{transform:none scale(.86)}100%{transform:none}}
+#help{display:grid;grid-template-columns:118px minmax(0,1fr);gap:16px;align-items:center;font-weight:700;line-height:1.3}#help svg{width:118px;background:#fff;border:1.5px solid var(--line);border-radius:12px;display:block}
+.a1{animation:a1 2.4s infinite}.a2{animation:a2 2.4s infinite}@keyframes a1{0%,45%{opacity:1}50%,100%{opacity:0}}@keyframes a2{0%,45%{opacity:0}50%,100%{opacity:1}}.fg{animation:fg 2.4s ease-in-out infinite}@keyframes fg{0%,20%{transform:translateY(12px)}40%,55%{transform:none}80%,100%{transform:translateY(12px)}}.mg{animation:mg 2.4s ease-in-out infinite}@keyframes mg{0%,15%{transform:translateY(20px)}65%,100%{transform:none}}.dg{stroke-dasharray:90;animation:dg 2.4s ease-in-out infinite}@keyframes dg{0%,10%{stroke-dashoffset:90}75%,100%{stroke-dashoffset:0}}.dh{animation:dh 2.4s ease-in-out infinite}@keyframes dh{0%,10%{transform:translateX(-76px)}75%,100%{transform:none}}
+.why{background:light-dark(#fff3cf,#4a3c12);color:var(--ink)!important;border-radius:14px;padding:12px 16px;margin-top:16px}
+</style><div id="goal"><div><span role="status"></span><button id="how">Show me</button></div></div>
+<main>
+<section id="s1"><div class="cols"><div><h2 tabindex="-1">Start with a photo of your sketch</h2><p class="lead">Lay the paper flat in good light. Take the photo from straight above.</p>
+<div class="stack"><label class="btn main"><svg class="i" viewBox="0 0 32 32"><path d="M4 10h6l2-4h8l2 4h6v16H4z"/><circle cx="16" cy="17" r="5"/></svg>Choose a photo<input id="file" type="file" accept="image/*"></label><button id="resume" hidden>Continue my last sketch</button><button id="sample">Try it with a sample</button></div></div>
+<svg class="pic1" viewBox="0 0 520 400" role="img" aria-label="A pencil sketch of a fish becomes red cut lines and blue etch lines"><g transform="rotate(-5 170 130)"><path d="M30 34h290v200H30z" fill="#a9a196" opacity=".5" transform="translate(9 11)"/><path d="M30 34h290v200H30z" fill="#fff" stroke="#8a837a" stroke-width="1.5"/><g fill="none" stroke="#5b5650" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M66 138C100 80 190 74 236 130C256 108 270 98 292 94C284 124 284 146 294 174C270 168 252 158 236 144C190 196 100 194 66 138Z"/><path d="M120 97c18 26 18 56-2 82M160 118c12 8 16 18 14 28M196 116c10 8 14 18 12 28"/></g><circle cx="98" cy="126" r="5" fill="#5b5650"/></g>
+<path d="M348 128c60 4 84 30 84 68m-14-16l14 18 15-17" fill="none" stroke="var(--ink)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="translate(190 178)"><path d="M10 14h290v190H10z" fill="#8c5a2c" transform="translate(7 9)"/><path d="M10 14h290v190H10z" fill="#efcf9f" stroke="#8c5a2c" stroke-width="1.5"/><path d="M10 52c90 10 190-10 290 4M10 172c110-12 200 10 290-4" stroke="#dcb47c" stroke-width="3" fill="none"/><g fill="none" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path stroke="#d3121b" d="M46 112C80 54 170 48 216 104C236 82 250 72 272 68C264 98 264 120 274 148C250 142 232 132 216 118C170 170 80 168 46 112Z"/><path stroke="#1b3fe0" d="M100 71c18 26 18 56-2 82M140 92c12 8 16 18 14 28M176 90c10 8 14 18 12 28"/></g><circle cx="78" cy="100" r="5" fill="#1b1917"/></g></svg></div></section>
+<style>
+.stage{position:relative;background:#fff;border:1.5px solid var(--line);border-radius:18px;overflow:auto;box-shadow:var(--in)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:30px;align-items:start;margin-top:18px}@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr);gap:20px}}
+.side{display:grid;gap:20px}#photo{display:block;width:100%;height:auto}.pic{overflow:visible;padding:26px;background:var(--bg);max-width:min(100%,calc(58vh*var(--ar,1.3)));margin-inline:auto;width:100%}
+#handles{position:absolute;inset:26px;width:calc(100% - 52px);height:calc(100% - 52px);overflow:visible}#handles circle{cursor:grab;touch-action:none}#handles .dot{transition:r .16s}
+#loupe{position:absolute;width:170px;height:170px;border-radius:50%;border:4px solid #1b1917;pointer-events:none;box-shadow:0 6px 18px #0006;background:#fff}
+.size{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+</style>
+<section id="s2" hidden><h2 tabindex="-1">Put a yellow dot on each corner of the paper</h2><p class="lead">Drag a dot to move it. A magnifier will help you.</p>
+<div class="two"><div class="stage pic"><canvas id="photo" width="4" height="3"></canvas><svg id="handles" aria-label="Paper corners"></svg><canvas id="loupe" width="340" height="340" hidden></canvas></div>
+<div class="side"><label>What size is the paper?<select id="paper"><option value="">I’m not sure</option><option value="215.9x279.4">Letter, 8½ × 11 in</option><option value="228.6x304.8">Sketch pad, 9 × 12 in</option><option value="215.9x355.6">Legal, 8½ × 14 in</option><option value="279.4x431.8">Large, 11 × 17 in</option><option value="210x297">A4</option><option value="custom">Dots mark a border to cut</option></select></label>
+<div class="size" id="cust" hidden><label>Width, in<input id="pw" type="number" min="1" step="any" value="6"></label><label>Height, in<input id="ph" type="number" min="1" step="any" value="4"></label></div>
+<button id="turn"><svg class="i" viewBox="0 0 32 32"><path d="M26 16a10 10 0 1 1-4-8M22 2v7h-7"/></svg>Turn the photo</button><button id="whole">Use the whole photo</button></div></div></section>
+<style>
+#tools{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}#tools button{justify-content:flex-start;min-height:66px}
+@media(max-width:860px){#tools{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}#tools button{padding:8px 12px;font-size:18px;min-height:62px}#s3 .two{display:flex;flex-direction:column;align-items:stretch}}
+#tools [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:none}
+.key{display:flex;flex-wrap:wrap;gap:6px 26px;font-weight:700;margin-top:8px}.key i{display:inline-block;width:44px;height:7px;border-radius:4px;vertical-align:middle;margin-right:10px;background:var(--c)}
+#wrap{position:relative}#view{min-height:260px;touch-action:pan-x pan-y;display:grid}#view svg{display:block;margin:auto;cursor:pointer}
+.bar{display:flex;flex-wrap:wrap;gap:14px;margin-top:18px}.bar button{padding:8px 18px}#help{font-size:19px;min-height:3em}
+#jn{display:flex;align-items:center;gap:16px;margin-top:18px;font-weight:700;line-height:1.3}#jn button{flex:none;min-height:50px;padding:6px 16px}.jf{fill:none;stroke:#ffc62b;stroke-linecap:round;animation:fl 3.2s ease-in forwards}
+#qb{background:var(--pencil);color:#1b1917;border-color:#1b1917}#qb b{background:#1b1917;color:#fff;border-radius:20px;min-width:34px;padding:0 8px;text-align:center}
+.flash{fill:none;stroke:var(--pencil);stroke-linecap:round;animation:fl .7s ease-out forwards}@keyframes fl{from{opacity:.95}to{opacity:0}}
+.pulse{animation:pu 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes pu{50%{transform:scale(1.25)}}
+/* skeleton shown while the lines are traced */
+#skel{position:absolute;inset:0;border-radius:18px;background:#f4f1ec;overflow:hidden;border:1.5px solid var(--line);display:grid;place-items:center;align-content:center;gap:22px;color:#1b1917;font-weight:700;text-align:center;padding:16px;z-index:2}#skel svg{width:min(62%,420px)}#skel path{fill:none;stroke:#cfc9bf;stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
+.sk::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,#fff0 30%,#ffffffc9 50%,#fff0 70%);animation:sh 1.3s linear infinite;will-change:transform}@keyframes sh{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.busy #tools button,.busy .bar button{color:transparent;border-color:#0000;box-shadow:none;background:light-dark(#d5cfc6,#3a3734);pointer-events:none;position:relative;overflow:hidden}.busy #tools svg,.busy .bar b{visibility:hidden}.busy .bar button{background:light-dark(#d5cfc6,#3a3734)!important}
+</style>
+<section id="s3" hidden><h2 tabindex="-1">Check the lines</h2><p class="key"><span><i style="--c:#e00000"></i>Cut all the way through</span><span><i style="--c:#0000ff"></i>Etch the surface only</span></p>
+<div class="two"><div><div id="wrap"><div class="stage" id="view"><svg id="out" role="img" aria-label="Traced lines"></svg></div>
+<div id="skel" class="sk" role="status" hidden><svg viewBox="0 0 300 160" aria-hidden="true"><path d="M20 84C60 14 160 8 212 74C232 48 254 34 282 30C272 64 272 94 284 128C258 122 234 108 212 90C160 156 60 152 20 84Z"/></svg><span>Following your pen lines…</span></div></div>
+<div class="bar"><button id="undo" disabled><svg class="i" viewBox="0 0 32 32"><path d="M12 7l-7 7 7 7M5 14h14a7 7 0 0 1 0 14h-5"/></svg>Undo</button><button id="zi">Bigger</button><button id="zo">Smaller</button><button id="qb" hidden></button></div>
+<p id="jn" hidden><span></span><button id="js">Show me</button></p></div>
+<div class="side"><div id="tools">
+<button data-t="t" aria-pressed="true"><svg class="i" viewBox="0 0 32 32"><path d="M5 11h20l-5-5M27 21H7l5 5"/></svg>Cut or etch</button>
+<button data-t="m" aria-pressed="false"><svg class="i" viewBox="0 0 32 32"><path d="M16 4v24M4 16h24M12 8l4-4 4 4M12 24l4 4 4-4M8 12l-4 4 4 4M24 12l4 4-4 4"/></svg>Move a line</button>
+<button data-t="d" aria-pressed="false"><svg class="i" viewBox="0 0 32 32"><path d="M5 27l2-7L22 5l5 5L12 25z"/></svg>Draw a line</button>
+<button data-t="x" aria-pressed="false"><svg class="i" viewBox="0 0 32 32"><path d="M8 8l16 16M24 8L8 24"/></svg>Erase a line</button></div>
+<p id="help" role="status"></p><button id="opt">More options</button></div></div></section>
+<style>
+#prev{display:grid;place-items:center;padding:16px}#prev svg{width:100%;max-height:52vh;display:block}
+#checks{margin:0;padding:0;list-style:none;display:grid;gap:14px}#checks button{width:100%;justify-content:flex-start;text-align:left;font-weight:400;line-height:1.3;border-color:var(--red);border-width:2px}#checks b{font-size:26px;margin-right:6px}.good{display:flex;gap:12px;align-items:center;font-weight:700}
+#save{width:100%;min-height:84px;font-size:26px}
+nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1.5px solid var(--line);padding:14px max(3vw,16px) max(14px,env(safe-area-inset-bottom,0px));z-index:5}nav div{max-width:1180px;margin:auto;display:flex;justify-content:space-between;gap:16px;padding:0 max(0px,3vw - 16px)}nav .main{flex:0 1 320px}
+</style>
+<section id="s4" hidden><h2 tabindex="-1">Save the laser file</h2><p class="lead" id="stat"></p>
+<div class="two"><div class="stage" id="prev"></div><div class="side">
+<div class="size"><label>Width<input id="w" type="number" min="0.1" step="any" inputmode="decimal"></label><label>Height<input id="h" type="number" min="0.1" step="any" inputmode="decimal"></label></div>
+<label>Measured in<select id="unit"><option value="in">inches</option><option value="mm">millimeters</option></select></label>
+<label>Name for the file<input id="name" type="text" value="sketch" autocomplete="off"></label><ul id="checks"></ul><button id="save" class="main">Save the file</button></div></div></section>
+</main>
+<nav id="nav" hidden><div><button id="back">Back</button><button id="next" class="main">Next</button></div></nav>
+<style>
+dialog{background:var(--bg);color:var(--ink);border:1.5px solid var(--line);border-radius:26px;padding:clamp(18px,3vw,34px);width:min(820px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 24px 70px #0008}dialog[open]{animation:dl .24s ease-out}@keyframes dl{from{opacity:0;transform:scale(.94) translateY(16px)}}dialog::backdrop{background:#1b1917a8}
+dialog h2{font-size:clamp(25px,4vw,32px)}.acts{display:flex;flex-wrap:wrap;gap:16px;margin-top:26px}#dlg{width:min(600px,calc(100vw - 24px))}#dlg ol{padding-left:1.3em;margin:10px 0 0}#dlg li{margin-bottom:10px}
+.qh{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:18px;align-items:center}.qh .map{background:#fff;border:1.5px solid var(--line);border-radius:12px;width:100%}.qh p{color:var(--soft)}@media(max-width:560px){.qh{grid-template-columns:minmax(0,1fr) 104px}}
+#opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,42%),1fr));gap:20px;margin:22px 0 0}#opts button{flex-direction:column;padding:10px;gap:8px;line-height:1.2;justify-content:flex-start}#opts svg{width:100%;aspect-ratio:1.35;border-radius:10px;background:#fff;border:1.5px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 26px;margin-top:18px}@media(max-width:620px){.grid{grid-template-columns:minmax(0,1fr)}}.wide{grid-column:1/-1}input[type=range]{width:100%;height:52px;margin:0;accent-color:#c98f00}.check{display:flex;gap:16px;align-items:center;min-height:56px}.check input{width:32px;height:32px;accent-color:#a87700;flex:none}.note{font-size:18px;color:var(--soft);font-weight:400}
+.tick{width:92px;height:92px;fill:none;stroke:light-dark(#1b1917,#ffc62b);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.tick path{stroke-dasharray:60;animation:tk .5s .15s ease-out backwards}@keyframes tk{from{stroke-dashoffset:60}}
+#toast{position:fixed;inset:auto auto 112px 50%;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100vw - 24px);background:#1b1917;color:#fff;border:2px solid #ffc62b;border-radius:18px;padding:14px 16px 14px 24px;font-weight:700;box-shadow:0 12px 34px #0007}#toast:popover-open{display:flex;gap:18px;align-items:center;animation:ts .28s ease-out}@keyframes ts{from{opacity:0;transform:translate(-50%,26px)}}#toast button{background:#ffc62b;color:#1b1917;border:0;box-shadow:none;min-height:50px;padding:6px 18px}
+</style>
+<dialog id="qd" aria-labelledby="qt"><div id="ask"></div></dialog>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<dialog id="od" aria-labelledby="ot"><h2 id="ot">More options</h2><p class="lead">You can leave all of these alone.</p><div class="grid">
+<label class="wide">Set every line at once<select id="preset"><option value="auto">Cut the outside, etch the inside</option><option value="c">Cut everything</option><option value="s">Etch everything</option><option value="puzzle">Cut joined lines, etch loose details</option></select></label>
+<label>Pick up faint lines<input id="pick" type="range" min="-20" max="20" value="0"></label><label>Smooth out wobble<input id="smooth" type="range" min="0" max="10" value="4"></label>
+<label>Ignore specks<input id="speck" type="range" min="0" max="10" value="3"></label><label>Close small gaps<input id="gap" type="range" min="0" max="10" value="2"></label>
+<label class="wide">How to trace<select id="mode"><option value="line">One line along each pen stroke</option><option value="outline">Around the edges of solid shapes</option></select></label>
+<label class="check wide"><input id="smart" type="checkbox" checked>Connect lines that look like they should meet</label>
+<label class="check wide"><input id="under" type="checkbox" checked>Show my sketch behind the lines</label>
+<button id="split" class="wide">Split a line in two</button>
+<label class="check wide"><input id="border" type="checkbox">Add a cut rectangle around the design</label><label class="wide">Space inside that rectangle<input id="margin" type="number" min="0" step="any" value="0.5"></label>
+<label class="wide">Line thickness in the file<select id="hair"><option value="0.1">0.1 mm, easy to see</option><option value="0.0254">0.001 in hairline, for lasers that need it</option></select></label>
+<label class="check wide"><input id="puz" type="checkbox">Check for puzzle problems: thin necks, tiny or loose pieces</label><div class="wide" id="woodbox" hidden><label>Wood<select id="wood"><option value="0.1">3/16 in birch</option><option value="0.08">1/8 in birch</option></select></label></div>
+<p class="wide note">For the laser: cut lines are pure red, etch lines are pure blue, and solid etched spots are filled black.</p></div>
+<div class="acts"><button class="main" id="oddone">Done</button><button id="copy">Copy SVG code</button></div></dialog>
+<dialog id="tour" aria-labelledby="tiph"><div id="hole"></div><svg id="hand" viewBox="0 0 32 32" aria-hidden="true"><path d="M11 29c-3-4-6-7-7-10-.6-2 1.700-3 3.200-1.500L10 20V5.500a2.300 2.300 0 0 1 4.600 0V14a2.200 2.200 0 0 1 4.200.6 2.200 2.200 0 0 1 4 .9 2.100 2.100 0 0 1 3.700 1.500V22c0 3-1 5-2 7z"/></svg><div id="tip"></div></dialog>
+<div id="toast" popover="manual" role="status"></div>
+<script>
+{
+const $=i=>document.getElementById(i),IN=25.4,COL={c:'#ff0000',s:'#0000ff',e:'#000000'};
+/* ---------- tracing ---------- */
+function soft(src,w,h,s){const R=Math.max(1,Math.round((Math.sqrt(4*s*s+1)-1)/2));let a=src,b=new Float32Array(src.length);for(let k=0;k<3;k++){for(let y=0;y<h;y++){let v=0;const o=y*w;for(let i=-R;i<=R;i++)v+=a[o+Math.max(0,Math.min(w-1,i))];for(let x=0;x<w;x++){b[o+x]=v/(2*R+1);v+=a[o+Math.min(w-1,x+R+1)]-a[o+Math.max(0,x-R)]}}const c=k?a:new Float32Array(src.length);for(let x=0;x<w;x++){let v=0;for(let i=-R;i<=R;i++)v+=b[Math.max(0,Math.min(h-1,i))*w+x];for(let y=0;y<h;y++){c[y*w+x]=v/(2*R+1);v+=b[Math.min(h-1,y+R+1)*w+x]-b[Math.max(0,y-R)*w+x]}}a=c}return a}
+function normalise(d,w,h,up=1){
+ const n=w*h,g=new Float32Array(n);
+ for(let i=0,j=0;i<n;i++,j+=4){const r=d[j],a=d[j+1],b=d[j+2];g[i]=(Math.min(r,a,b)+.3*r+.59*a+.11*b)/2}
+ const S=Math.max(8,Math.round(Math.max(w,h)/28)),cw=Math.ceil(w/S),ch=Math.ceil(h/S);let c=new Float32Array(cw*ch);
+ for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){const v=[];for(let yy=y*S;yy<Math.min(h,y*S+S);yy+=3)for(let xx=x*S;xx<Math.min(w,x*S+S);xx+=3)v.push(g[yy*w+xx]);v.sort((a,b)=>a-b);c[y*cw+x]=v[Math.floor(v.length*.85)]}
+ const near=(src,R,f)=>{const o=new Float32Array(src.length);for(let y=0;y<ch;y++)for(let x=0;x<cw;x++){const v=[];for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const X=x+i,Y=y+j;if(X>=0&&Y>=0&&X<cw&&Y<ch)v.push(src[Y*cw+X])}o[y*cw+x]=f(v)}return o};
+ c=near(near(c,2,v=>Math.max(...v)),2,v=>v.reduce((a,b)=>a+b)/v.length);
+ const o=new Float32Array(n),bx=Math.max(2,Math.round(Math.max(w,h)*.006));
+ for(let y=0;y<h;y++){const fy=Math.min(ch-1,Math.max(0,(y+.5)/S-.5)),y0=Math.floor(fy),y1=Math.min(ch-1,y0+1),ty=fy-y0;
+  for(let x=0;x<w;x++){const i=y*w+x;if(x<bx||y<bx||x>=w-bx||y>=h-bx){o[i]=1;continue}
+   const fx=Math.min(cw-1,Math.max(0,(x+.5)/S-.5)),x0=Math.floor(fx),x1=Math.min(cw-1,x0+1),tx=fx-x0;
+   const b=(c[y0*cw+x0]*(1-tx)+c[y0*cw+x1]*tx)*(1-ty)+(c[y1*cw+x0]*(1-tx)+c[y1*cw+x1]*tx)*ty;o[i]=Math.min(1,g[i]/Math.max(20,b))}}
+ const f=new Float32Array(n).fill(1);
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){const i=y*w+x;f[i]=(4*o[i]+2*(o[i-1]+o[i+1]+o[i-w]+o[i+w])+o[i-w-1]+o[i-w+1]+o[i+w-1]+o[i+w+1])/16}
+ const hist=new Uint32Array(256);for(let i=0;i<n;i++)hist[Math.max(0,Math.min(255,f[i]*255|0))]++;
+ let a=0,k=0;while(k<255&&a+hist[k]<n*.006)a+=hist[k++];
+ const G=soft(o,w,h,Math.max(1.1,Math.min(5,up*.62))),B=soft(o,w,h,Math.max(w,h)*.011),D=new Float32Array(n),sm=[];for(let i=0;i<n;i++){D[i]=B[i]-G[i];if(i%37===0)sm.push(Math.abs(D[i]))}sm.sort((a,b)=>a-b);
+ return{g:G,D,noise:Math.max(.0035,1.48*sm[sm.length*.45|0]),f,auto:Math.max(.45,Math.min(.9,1-.45*(1-k/255)))}
+}
+function label(m,w,h){const L=new Int32Array(w*h),area=[0],st=[];for(let s=0;s<m.length;s++)if(m[s]&&!L[s]){const id=area.length;let a=0;L[s]=id;st.push(s);while(st.length){const p=st.pop();a++;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const q=p+j*w+i;if(m[q]&&!L[q]){L[q]=id;st.push(q)}}}area.push(a)}return{L,area}}
+function thin(m,w){let list=[];for(let i=0;i<m.length;i++)if(m[i])list.push(i);let ch=true;
+ while(ch){ch=false;for(let s=0;s<2;s++){const rm=[];for(const i of list){const a=m[i-w],b=m[i-w+1],c=m[i+1],d=m[i+w+1],e=m[i+w],f=m[i+w-1],g=m[i-1],h=m[i-w-1],n=a+b+c+d+e+f+g+h;
+  if(n<2||n>6)continue;if((!a&b)+(!b&c)+(!c&d)+(!d&e)+(!e&f)+(!f&g)+(!g&h)+(!h&a)!==1)continue;
+  if(s?(a&c&g||a&e&g):(a&c&e||c&e&g))continue;rm.push(i)}
+  if(rm.length){ch=true;for(const i of rm)m[i]=0;list=list.filter(i=>m[i])}}}return list}
+const len=p=>{let l=0;for(let i=1;i<p.length;i++)l+=Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);return l};
+function contours(f,w,h,t){const nx=new Map(),I=(p,q)=>(t-f[p])/(f[q]-f[p]);
+ const T={1:'LT',2:'TR',3:'LR',4:'RB',5:'LTRB',6:'TB',7:'LB',8:'BL',9:'BT',10:'TRBL',11:'BR',12:'RL',13:'RT',14:'TL'};
+ for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){const i=y*w+x,k=(f[i]<t)|(f[i+1]<t)<<1|(f[i+w+1]<t)<<2|(f[i+w]<t)<<3;if(!k||k===15)continue;
+  const e={T:2*i,B:2*(i+w),L:2*i+1,R:2*(i+1)+1},s=T[k];for(let j=0;j<s.length;j+=2)nx.set(e[s[j]],e[s[j+1]])}
+ const P=e=>{const i=e>>1,x=i%w,y=(i-x)/w;return e&1?[x+.5,y+.5+I(i,i+w)]:[x+.5+I(i,i+1),y+.5]};
+ const out=[];while(nx.size){const s=nx.keys().next().value,p=[];let e=s;while(nx.has(e)){p.push(P(e));const q=nx.get(e);nx.delete(e);e=q}if(p.length>7)out.push(p)}return out}
+function graph(sk,list,w,lw,gap,stamp,frame){
+ const nb=i=>{const a=sk[i-w],c=sk[i+1],e=sk[i+w],g=sk[i-1],r=[];if(a)r.push(i-w);if(c)r.push(i+1);if(e)r.push(i+w);if(g)r.push(i-1);
+  if(sk[i-w+1]&&!a&&!c)r.push(i-w+1);if(sk[i+w+1]&&!e&&!c)r.push(i+w+1);if(sk[i+w-1]&&!e&&!g)r.push(i+w-1);if(sk[i-w-1]&&!a&&!g)r.push(i-w-1);return r};
+ const N=new Map();for(const i of list)N.set(i,nb(i));
+ const xy=i=>[i%w+.5,Math.floor(i/w)+.5],node=i=>N.get(i).length!==2,seen=new Set(),used=new Set(),loops=[];let E=[];
+ for(const i of list)if(node(i))for(const s of N.get(i)){if(seen.has(i+'_'+s))continue;const p=[i];let a=i,b=s;
+  while(!node(b)){p.push(b);used.add(b);const n=N.get(b),q=n[0]===a?n[1]:n[0];a=b;b=q}
+  p.push(b);seen.add(i+'_'+s);seen.add(b+'_'+a);E.push({a:i,b,p:p.map(xy)})}
+ for(const i of list)if(!node(i)&&!used.has(i)){const p=[];let a=N.get(i)[1],b=i;while(!used.has(b)){used.add(b);p.push(xy(b));const n=N.get(b),q=n[0]===a?n[1]:n[0];a=b;b=q}if(p.length>8)loops.push({p,closed:true})}
+ const up=new Map(),find=i=>{while(up.has(i))i=up.get(i);return i},J=i=>N.get(i).length>2;
+ E=E.filter(e=>{if(J(e.a)&&J(e.b)&&e.a!==e.b&&len(e.p)<Math.max(3,lw*1.1)){const a=find(e.a),b=find(e.b);if(a!==b)up.set(a,b);return false}return true});
+ const grow=new Map(),dirAt=(e,n)=>{const p=e.a===n?e.p:[...e.p].reverse(),k=Math.min(p.length-1,Math.round(lw*3)),o=p[Math.min(p.length-1,Math.round(lw))];return unit(sub(p[k],k>lw?o:p[0]))};
+ for(const e of [...E]){const l=len(e.p);if(!(J(e.a)&&J(e.b))||e.a===e.b||l>lw*2.6||up.has(e.a)||up.has(e.b))continue;const A=E.filter(x=>x!==e&&(x.a===e.a||x.b===e.a)&&len(x.p)>lw*1.2),B=E.filter(x=>x!==e&&(x.a===e.b||x.b===e.b)&&len(x.p)>lw*1.2);if(A.length!==2||B.length!==2||A.some(x=>B.includes(x)))continue;const d=A.map(x=>dirAt(x,e.a)),f=B.map(x=>dirAt(x,e.b));
+  if((dot(d[0],f[0])<-.86&&dot(d[1],f[1])<-.86)||(dot(d[0],f[1])<-.86&&dot(d[1],f[0])<-.86)){const a=find(e.a),b=find(e.b);if(a!==b){up.set(a,b);grow.set(b,l*.5)}E.splice(E.indexOf(e),1)}}
+ const pos=new Map();for(const i of list)if(node(i)){const r=find(i),q=pos.get(r)||[0,0,0],c=xy(i);q[0]+=c[0];q[1]+=c[1];q[2]++;pos.set(r,q)}
+ const deg=new Map(),cnt=()=>{deg.clear();for(const e of E){deg.set(e.a,(deg.get(e.a)||0)+1);deg.set(e.b,(deg.get(e.b)||0)+1)}};
+ for(const e of E){const ja=J(e.a),jb=J(e.b);e.a=find(e.a);e.b=find(e.b);e.l=len(e.p);const c=r=>{const q=pos.get(r);return[q[0]/q[2],q[1]/q[2]]};
+  const trim=(p,o,g=0)=>{while(p.length>2&&Math.hypot(p[0][0]-o[0],p[0][1]-o[1])<lw*.8+g)p.shift();p.unshift(o)};
+  if(ja)trim(e.p,c(e.a),grow.get(e.a));if(jb){e.p.reverse();trim(e.p,c(e.b),grow.get(e.b));e.p.reverse()}}
+ E=E.filter(e=>!(e.a===e.b&&e.l<lw*3));
+ /* a narrow point: the two sides fuse before the tip, so carry both of them out to it */
+ cnt();for(const e of [...E]){const k=deg.get(e.a)===1?0:deg.get(e.b)===1?1:-1;if(k<0)continue;const jn=k?e.a:e.b,tip=k?e.p[e.p.length-1]:e.p[0],o=k?e.p[0]:e.p[e.p.length-1];if(deg.get(jn)!==3||e.l>lw*4.5)continue;const u=unit(sub(tip,o)),S=E.filter(x=>x!==e&&(x.a===jn||x.b===jn));if(S.length!==2)continue;const D=S.map(x=>dirAt(x,jn));if(dot(D[0],D[1])<.6||D.some(d=>dot(d,u)>-.8))continue;
+  for(const x of S){const r=x.a!==jn;if(r)x.p.reverse();while(x.p.length>lw+3&&Math.hypot(...sub(x.p[0],o))<lw*1.5)x.p.shift();const z=x.p[0],m=Math.max(1,Math.round(Math.hypot(...sub(tip,z)))),f=[];for(let i=0;i<m;i++)f.push(add(tip,sub(z,tip),i/m));x.p=f.concat(x.p);if(r)x.p.reverse()}E.splice(E.indexOf(e),1)}
+ for(let k=0;k<3;k++){cnt();E=E.filter(e=>{const a=deg.get(e.a),b=deg.get(e.b);return!(e.l<lw*(k?1.6:2.1)&&((a===1&&b>2)||(b===1&&a>2)))})}
+ cnt();
+ if(gap>0){const t=[];for(const e of E){const L=e.p.length,z=Math.min(L-1,Math.round(lw*2.5+3));if(deg.get(e.a)===1)t.push([e.a,e.p[0],unit(sub(e.p[0],e.p[z]))]);if(deg.get(e.b)===1)t.push([e.b,e.p[L-1],unit(sub(e.p[L-1],e.p[L-1-z]))])}
+  const c=[];for(let i=0;i<t.length;i++)for(let j=i+1;j<t.length;j++){const v=sub(t[j][1],t[i][1]),d=Math.hypot(v[0],v[1]);if(d>Math.max(gap,lw*6))continue;const u=unit(v),ok=d<=gap||(dot(t[i][2],u)>.88&&dot(t[j][2],u)<-.88);if(ok&&t[i][0]!==t[j][0])c.push([d,t[i],t[j]])}
+  c.sort((a,b)=>a[0]-b[0]);const done=new Set();
+  for(const[d,p,q]of c){if(done.has(p[0])||done.has(q[0]))continue;const own=E.find(e=>(e.a===p[0]&&e.b===q[0])||(e.b===p[0]&&e.a===q[0]));if(own&&own.l<d*4)continue;
+   done.add(p[0]);done.add(q[0]);const n=Math.max(1,Math.round(d)),s=[];for(let i=0;i<=n;i++)s.push([p[1][0]+(q[1][0]-p[1][0])*i/n,p[1][1]+(q[1][1]-p[1][1])*i/n]);s.forEach(stamp);E.push({a:p[0],b:q[0],p:s,l:d})}cnt()}
+ if(frame){const[W,H,s]=frame;cnt();for(const e of E)for(const k of[0,1]){const n=k?e.b:e.a;if(deg.get(n)!==1)continue;if(k)e.p.reverse();const p=e.p[0],q=e.p[Math.min(e.p.length-1,Math.round(lw*2+4))],d=[[p[0],-1,0],[W-p[0],1,0],[p[1],0,-1],[H-p[1],0,1]].sort((a,b)=>a[0]-b[0])[0];
+   if(d[0]<=s+lw+5){const l=Math.hypot(p[0]-q[0],p[1]-q[1])||1,ux=(p[0]-q[0])/l,uy=(p[1]-q[1])/l,c=ux*d[1]+uy*d[2],t=c>.45?d[0]/c:0,z=t?[p[0]+ux*t,p[1]+uy*t]:[p[0]+d[1]*d[0],p[1]+d[2]*d[0]];z[0]=Math.max(0,Math.min(W,z[0]));z[1]=Math.max(0,Math.min(H,z[1]));
+    const m=Math.max(1,Math.round(Math.hypot(z[0]-p[0],z[1]-p[1]))),x=[];for(let i=m;i>0;i--)x.push([p[0]+(z[0]-p[0])*i/m,p[1]+(z[1]-p[1])*i/m]);x.forEach(stamp);e.p=x.concat(e.p);const id='f'+E.indexOf(e)+k;if(k)e.b=id;else e.a=id;(e.fr=e.fr||[]).push(id)}
+   if(k)e.p.reverse()}}
+ if(gap>0){cnt();const G=Math.max(8,Math.ceil(gap)),fix=[];for(const e of E)for(const k of[0,1]){const n=k?e.b:e.a,o=k?e.a:e.b;if(deg.get(n)!==1||deg.get(o)<2||String(n)[0]==='f')continue;fix.push([e,k,n])}
+  for(const[e,k,n]of fix){const P=k?[...e.p].reverse():e.p,p=P[0],q=P[Math.min(P.length-1,Math.round(lw*2+4))],u=unit(sub(p,q));let bd=gap+lw,best=null;
+   for(const t of E){if(t===e)continue;for(let i=1;i<t.p.length-1;i++){const v=sub(t.p[i],p),d=Math.hypot(v[0],v[1]);if(d<bd&&dot(v,u)>d*.3){bd=d;best=[t,i]}}}
+   if(!best)continue;const[t,i]=best,z=t.p[i],m=Math.max(1,Math.round(bd)),x=[];for(let j=m;j>0;j--)x.push([p[0]+(z[0]-p[0])*j/m,p[1]+(z[1]-p[1])*j/m]);x.forEach(stamp);const id='g'+E.length+'_'+n;
+   E.push({a:id,b:t.b,p:t.p.slice(i),fr:t.fr});t.b=id;t.p=t.p.slice(0,i+1);if(fix.some(f=>f[0]===t&&f[1]===1&&f[2]!==n)){const f=fix.find(f=>f[0]===t&&f[1]===1);f[0]=E[E.length-1]}
+   if(e===t)continue;if(k){e.p=e.p.concat(x.reverse());e.b=id}else{e.p=x.concat(e.p);e.a=id}}}
+ cnt();const X=[];
+ const at=new Map(),link=new Map(),R=Math.max(6,Math.round(lw*2));
+ E.forEach((e,i)=>{[e.a,e.b].forEach((n,k)=>{if(!at.has(n))at.set(n,[]);const p=k?e.p[e.p.length-1]:e.p[0],q=k?e.p[Math.max(0,e.p.length-1-R)]:e.p[Math.min(e.p.length-1,R)],l=Math.hypot(q[0]-p[0],q[1]-p[1])||1;at.get(n).push([2*i+k,(q[0]-p[0])/l,(q[1]-p[1])/l])})});
+ for(const hs of at.values()){if(hs.length>3){const e=E[hs[0][0]>>1];X.push(hs[0][0]&1?e.p[e.p.length-1]:e.p[0])}if(hs.length===2){link.set(hs[0][0],hs[1][0]);link.set(hs[1][0],hs[0][0]);continue}
+  const c=[];for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++){const d=hs[i][1]*hs[j][1]+hs[i][2]*hs[j][2];if(d<-.8)c.push([d,hs[i][0],hs[j][0]])}
+  c.sort((a,b)=>a[0]-b[0]);for(const[,a,b]of c)if(!link.has(a)&&!link.has(b)){link.set(a,b);link.set(b,a)}}
+ const bridge=(p,q)=>{const J0=p[p.length-1],n=Math.round(lw*1.6);if(p.length<n*2+4||q.length<n*2+4)return p.concat(q.slice(1));const a=p[p.length-1-n],b=q[n],u=unit(sub(a,p[p.length-1-n-Math.min(n,8)])),v=unit(sub(b,q[n+Math.min(n,8)])),d=Math.hypot(...sub(a,b));
+  if(dot(u,v)>-.8){const k=u[0]*v[1]-u[1]*v[0],w=sub(b,a),g=k?(w[0]*v[1]-w[1]*v[0])/k:-1,h=k?(w[0]*u[1]-w[1]*u[0])/k:-1;if(!(g>0&&h>0&&g<lw*6&&h<lw*6))return p.concat(q.slice(1));const X=add(a,u,g),f=[],seg=(s,t)=>{const m=Math.max(1,Math.round(Math.hypot(...sub(t,s))));for(let i=1;i<=m;i++)f.push(add(s,sub(t,s),i/m))};seg(a,X);const at=p.length-n+f.length-1;seg(X,b);const o=p.slice(0,p.length-n).concat(f,q.slice(n+1));o[at].hard=true;return o}
+  const c=[a,add(a,u,d/3),add(b,v,d/3),b],m=Math.max(2,Math.round(d)),f=[];for(let i=1;i<m;i++)f.push(bez(c,i/m));return p.slice(0,p.length-n).concat(f,q.slice(n))};
+ const u=new Set(),out=[],walk=(h0,closed)=>{let h=h0,p=[],last;while(h!==undefined&&!u.has(h>>1)){u.add(h>>1);const e=E[h>>1],q=h&1?[...e.p].reverse():e.p;p=p.length?bridge(p,q):p.concat(q);last=h^1;h=link.get(last)}
+  const nd=k=>k&1?E[k>>1].b:E[k>>1].a,a=nd(h0),b=nd(last),same=a===b;if(closed)p.pop();
+  const op=n=>deg.get(n)===1&&String(n)[0]!=='f'?1:0;out.push({p,closed,o0:closed||same?0:op(a),o1:closed||same?0:op(b),fr:String(a)[0]==='f'||String(b)[0]==='f'})};
+ for(let i=0;i<2*E.length;i++)if(!link.has(i)&&!u.has(i>>1))walk(i,false);
+ for(let i=0;i<E.length;i++)if(!u.has(i))walk(2*i,true);
+ const all=out.concat(loops);all.X=X;return all}
+/* curve fitting (Schneider) */
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1]],add=(a,b,s=1)=>[a[0]+b[0]*s,a[1]+b[1]*s],dot=(a,b)=>a[0]*b[0]+a[1]*b[1],unit=a=>{const l=Math.hypot(...a)||1;return[a[0]/l,a[1]/l]};
+const bez=(b,t)=>{const u=1-t,k=[u*u*u,3*u*u*t,3*u*t*t,t*t*t];return[b[0][0]*k[0]+b[1][0]*k[1]+b[2][0]*k[2]+b[3][0]*k[3],b[0][1]*k[0]+b[1][1]*k[1]+b[2][1]*k[2]+b[3][1]*k[3]]};
+function fit(p,t1,t2,tol,out){const n=p.length,a=p[0],z=p[n-1];if(n<3){const d=Math.hypot(...sub(z,a))/3;out.push([a,add(a,t1,d),add(z,t2,d),z]);return}
+ let u=[0];for(let i=1;i<n;i++)u.push(u[i-1]+Math.hypot(...sub(p[i],p[i-1])));const L=u[n-1]||1;u=u.map(v=>v/L);let b,m,k;
+ for(let it=0;it<5;it++){let c0=0,c1=0,c2=0,x0=0,x1=0;for(let i=0;i<n;i++){const t=u[i],s=1-t,B1=3*s*s*t,B2=3*s*t*t,A=[t1[0]*B1,t1[1]*B1],C=[t2[0]*B2,t2[1]*B2];c0+=dot(A,A);c1+=dot(A,C);c2+=dot(C,C);const q=s*s*s+B1,r=B2+t*t*t,e=[p[i][0]-a[0]*q-z[0]*r,p[i][1]-a[1]*q-z[1]*r];x0+=dot(A,e);x1+=dot(C,e)}
+  const D=c0*c2-c1*c1,ch=Math.hypot(...sub(z,a));let l=D?(x0*c2-x1*c1)/D:0,r=D?(c0*x1-c1*x0)/D:0;if(l<1e-3*L||r<1e-3*L||l>L||r>L)l=r=(ch||L)/3;
+  b=[a,add(a,t1,l),add(z,t2,r),z];m=0;k=n>>1;for(let i=1;i<n-1;i++){const e=sub(bez(b,u[i]),p[i]),d=dot(e,e);if(d>m){m=d;k=i}}
+  if(m<=tol*tol){out.push(b);return}if(m>tol*tol*16)break;
+  u=u.map((t,i)=>{if(!i||i===n-1)return t;const s=1-t,q=sub(bez(b,t),p[i]),d1=[0,1].map(j=>3*(s*s*(b[1][j]-b[0][j])+2*s*t*(b[2][j]-b[1][j])+t*t*(b[3][j]-b[2][j]))),d2=[0,1].map(j=>6*(s*(b[2][j]-2*b[1][j]+b[0][j])+t*(b[3][j]-2*b[2][j]+b[1][j]))),D=dot(d1,d1)+dot(q,d2);return D?Math.max(0,Math.min(1,t-dot(q,d1)/D)):t})}
+ const w=Math.min(4,k,n-1-k),c=unit(sub(p[k-w],p[k+w]));fit(p.slice(0,k+1),t1,c,tol,out);fit(p.slice(k),[-c[0],-c[1]],t2,tol,out)}
+function blur(p,s,closed){const n=p.length;if(s<.3||n<4)return p;const r=Math.ceil(s*2.5),K=[];let sum=0;for(let i=-r;i<=r;i++){const v=Math.exp(-(i*i)/(2*s*s));K.push(v);sum+=v}
+ const A=p[0],Z=p[n-1],g=i=>{if(closed)return p[((i%n)+n)%n];if(i<0){const q=p[Math.min(n-1,-i)];return[2*A[0]-q[0],2*A[1]-q[1]]}if(i>=n){const q=p[Math.max(0,2*n-2-i)];return[2*Z[0]-q[0],2*Z[1]-q[1]]}return p[i]};
+ return p.map((_,i)=>{let x=0,y=0;for(let j=-r;j<=r;j++){const q=g(i+j);x+=q[0]*K[j+r];y+=q[1]*K[j+r]}return[x/sum,y/sum]})}
+function curve(o,sm,lw){const hard=[];o.p.forEach((q,i)=>{if(q.hard)hard.push(i)});let p=blur(o.p,1.2,o.closed);for(const i of hard)p[i]=[o.p[i][0],o.p[i][1]];const n=p.length,k=Math.round(Math.min(12,Math.max(5,lw*1.2))),out=[];
+ const turn=p.map((c,i)=>{if(!o.closed&&(i<k||i>=n-k)||n<3*k)return 0;const a=unit(sub(c,p[(i-k+n)%n])),b=unit(sub(p[(i+k)%n],c));return Math.acos(Math.max(-1,Math.min(1,dot(a,b))))});
+ const cor=[];for(let i=0;i<n;i++)if(turn[i]>.95){let top=true;for(let j=-k;j<=k&&top;j++){const q=o.closed?(i+j+n)%n:i+j;if(q>=0&&q<n&&(turn[q]>turn[i]||(turn[q]===turn[i]&&j<0)))top=false}if(top)cor.push(i)}
+ for(const i of hard){for(let j=cor.length;j--;)if(Math.abs(cor[j]-i)<k*1.5)cor.splice(j,1);if(o.closed||(i>2&&i<n-3))cor.push(i)}cor.sort((a,b)=>a-b);
+ const s=.6+sm*.75,tol=.3+sm*.08;
+ const run=q=>{q=blur(q,Math.min(s,q.length/8),false);const m=q.length,w=Math.min(4,m-1);fit(q,unit(sub(q[w],q[0])),unit(sub(q[m-1-w],q[m-1])),tol,out)};
+ if(o.closed&&!cor.length){p=blur(p,Math.min(s,n/12),true);const t=unit(sub(p[2%n],p[(n-2)%n]));fit(p.concat([p[0]]),t,[-t[0],-t[1]],tol,out)}
+ else{if(o.closed){const c=cor[0];p=p.slice(c).concat(p.slice(0,c+1));const m=cor.map(v=>v-c);m.push(p.length-1);for(let i=1;i<m.length;i++)run(p.slice(m[i-1],m[i]+1))}
+  else{const m=[0,...cor,n-1];for(let i=1;i<m.length;i++)if(m[i]>m[i-1])run(p.slice(m[i-1],m[i]+1))}}
+ const pl=[out[0][0]];for(const b of out)for(let t=1;t<9;t++)pl.push(bez(b,t/8));
+ return{b:out,pl,closed:o.closed,o0:o.o0||0,o1:o.o1||0,fill:!!o.fill,len:len(pl)}}
+function trace(nz,w,h,o){
+ const t=.5,m=new Uint8Array(w*h),f=new Float32Array(w*h),A=Math.max(.2,Math.min(.9,nz.auto-.04+o.pick*.01)),k0=Math.pow(1.055,-o.pick)*(o.faint?.6:1),lo=Math.max(.013,nz.noise*2.7)*k0,hi=Math.max(.04,nz.noise*6.5)*k0;
+ if(o.mode==='outline')for(let i=0;i<m.length;i++)f[i]=Math.min(1,nz.f[i]*.5/A);else for(let i=0;i<m.length;i++)f[i]=Math.max(0,Math.min(1-nz.D[i]/(2*lo),nz.g[i]*.5/A));
+ for(let i=0;i<m.length;i++)m[i]=f[i]<t?1:0;
+ if(o.mode==='line'){const z=label(m,w,h),sure=new Uint32Array(z.area.length),sum=new Float64Array(z.area.length),X0=new Int32Array(z.area.length).fill(1e9),X1=new Int32Array(z.area.length),Y0=X0.slice(),Y1=X1.slice();for(let i=0;i<m.length;i++)if(m[i]){const c=z.L[i],x=i%w,y=i/w|0;sum[c]+=nz.D[i];if(x<X0[c])X0[c]=x;if(x>X1[c])X1[c]=x;if(y<Y0[c])Y0[c]=y;if(y>Y1[c])Y1[c]=y}const long=c=>Math.hypot(X1[c]-X0[c],Y1[c]-Y0[c])>Math.max(w,h)*.036&&sum[c]/z.area[c]>lo*1.35;for(let i=0;i<m.length;i++)if(m[i]&&(nz.D[i]>hi||nz.g[i]<A*.9))sure[z.L[i]]++;for(let i=0;i<m.length;i++)if(m[i]&&!long(z.L[i])&&sure[z.L[i]]<Math.max(3,z.area[z.L[i]]*.04)){m[i]=0;f[i]=1}}
+ if(o.frame){const b=Math.round(Math.max(w,h)*.0065);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(x<b||y<b||x>=w-b||y>=h-b){m[y*w+x]=0;f[y*w+x]=1}}
+ const{L,area}=label(m,w,h),min=2+o.speck**2*11*(Math.max(w,h)/1500);for(let i=0;i<m.length;i++)if(m[i]&&area[L[i]]<min){m[i]=0;f[i]=1}
+ let raw=[],lw=4,X=[];const bx=o.frame?Math.round(Math.max(w,h)*.0065):0;
+ if(o.mode==='outline')raw=contours(f,w,h,t).map(p=>({p,closed:true,fill:true}));
+ else{let sk=m.slice(),list=thin(sk,w);
+  /* sketchy strokes laid side by side leave slivers of white: fill them so they thin to one centered line */
+  {let a=0;for(let i=0;i<m.length;i++)a+=m[i];const q=Math.min(20,a/Math.max(1,list.length)),inv=m.map(v=>v?0:1),seen=new Uint8Array(m.length),st=[];let hit=0;
+   for(let z=0;z<inv.length;z++)if(inv[z]&&!seen[z]){const g=[z];seen[z]=1;st.push(z);while(st.length){const p=st.pop(),x=p%w;for(const n of[x?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(n>=0&&n<inv.length&&inv[n]&&!seen[n]){seen[n]=1;st.push(n);if(g.length<=q*q*14)g.push(n)}}
+    let pe=0;if(g.length<=q*q*12)for(const n of g)if(m[n-1]||m[n+1]||m[n-w]||m[n+w])pe++;if(g.length<=q*q*1.6||(g.length<=q*q*12&&2*g.length/pe<q*.75)){hit=1;for(const n of g){m[n]=1;L[n]=L[n-1]||L[n-w]||1}}}
+   if(hit){sk=m.slice();list=thin(sk,w)}}
+  const sc=new Uint32Array(area.length);for(const i of list)sc[L[i]]++;
+  const r=[];for(let i=1;i<area.length;i++)if(sc[i]&&area[i]>=min)r.push([area[i]/sc[i],sc[i]]);r.sort((a,b)=>a[0]-b[0]);let tot=r.reduce((a,b)=>a+b[1],0)/2;for(const q of r){tot-=q[1];lw=q[0];if(tot<=0)break}
+  const blob=i=>sc[i]<lw*1.6||area[i]/sc[i]>lw*2.4,keep=list.filter(i=>{if(blob(L[i])){sk[i]=0;return false}return true});
+  const g=f.map((v,i)=>m[i]&&!blob(L[i])?1:v);for(let i=0;i<g.length;i++)if(!m[i])g[i]=Math.max(g[i],t+.001);
+  raw=graph(sk,keep,w,lw,o.gap*4*(Math.max(w,h)/1500),q=>{const x=q[0]|0,y=q[1]|0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)if(x+i>=0&&y+j>=0&&x+i<w&&y+j<h)m[(y+j)*w+x+i]=1},o.frame?[w,h,bx]:null);X=raw.X;raw=raw.concat(contours(g,w,h,t).map(p=>({p,closed:true,fill:true})))}
+  if(!o.frame){const M=Math.max(w,h)*.011,E=[q=>q[0]<M,q=>q[0]>w-M,q=>q[1]<M,q=>q[1]>h-M];raw=raw.filter(c=>c.p.length<M*1.5||c.p.filter(q=>E.some(f=>f(q))).length<c.p.length*.85)}
+ raw=raw.filter(r=>r.p.length>2);
+ /* slide every point across the stroke to the middle of the ink */
+ for(const c of raw){if(c.fill)continue;const q=blur(c.p,2.5,c.closed),n=q.length,W=Math.ceil(lw*.8+2),sh=new Float32Array(n),hd=[];c.p.forEach((z,i)=>{if(z.hard)hd.push(i)});
+  for(let i=0;i<n;i++){if(!c.closed&&(i<lw||i>=n-lw))continue;if(hd.some(h=>Math.abs(h-i)<lw*2))continue;const a=q[c.closed?(i-3+n)%n:Math.max(0,i-3)],b=q[c.closed?(i+3)%n:Math.min(n-1,i+3)],u=unit(sub(b,a)),N=[-u[1],u[0]],p=c.p[i];
+   const at=d=>{const x=p[0]+N[0]*d-.5,y=p[1]+N[1]*d-.5,X=x|0,Y=y|0;if(X<1||Y<1||X>=w-2||Y>=h-2)return 0;const s=x-X,v=y-Y,k=Y*w+X;return 1-((f[k]*(1-s)+f[k+1]*s)*(1-v)+(f[k+w]*(1-s)+f[k+w+1]*s)*v)};
+   let S=0,M=0,edge=0;for(const g of[1,-1])for(let j=g>0?0:1;j<=W*2;j++){const v=at(j*g*.5);if(v<(1-t)*.6)break;S+=v;M+=v*j*g*.5;if(j===W*2)edge=1}
+   if(!edge&&S)sh[i]=Math.max(-lw*.5,Math.min(lw*.5,M/S))}
+  for(let i=0;i<n;i++){const a=q[c.closed?(i-3+n)%n:Math.max(0,i-3)],b=q[c.closed?(i+3)%n:Math.min(n-1,i+3)],u=unit(sub(b,a));let s=0,k=0;for(let j=-3;j<4;j++){const z=c.closed?(i+j+n)%n:i+j;if(z>=0&&z<n){s+=sh[z];k++}}q[i]=[c.p[i][0]-u[1]*s/k,c.p[i][1]+u[0]*s/k]}
+  if(!c.closed){q[0]=c.p[0];q[n-1]=c.p[n-1]}c.p.forEach((z,i)=>{if(z.hard){q[i]=[z[0],z[1]];q[i].hard=true}});c.p=q}
+  const mk=m,m0=m.slice();{const reach=Math.max(w,h)*.03;for(const c of raw)for(const k of[0,1]){if(c.closed||!(k?c.o1:c.o0))continue;const p=c.p[k?c.p.length-1:0];let bd=reach,z=null;for(const t of raw){const n=t.p.length;for(let i=0;i<n;i+=(i>n-4?1:3)){if(t===c&&(k?i>n*.6:i<n*.4))continue;const g=Math.hypot(t.p[i][0]-p[0],t.p[i][1]-p[1]);if(g<bd){bd=g;z=t.p[i]}}}
+   if(z)for(let i=0;i<=bd*2;i++){const x=p[0]+(z[0]-p[0])*i/bd/2|0,y=p[1]+(z[1]-p[1])*i/bd/2|0;for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)if(x+a>=0&&y+b>=0&&x+a<w&&y+b<h)m0[(y+b)*w+x+a]=1}}}
+ const O=new Uint8Array(w*h),st=[0];O[0]=1;while(st.length){const p=st.pop(),x=p%w;for(const q of[x?p-1:-1,x<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<O.length&&!O[q]&&!m0[q]){O[q]=1;st.push(q)}}
+ const R=o.mode==='outline'?3:lw/2+3,M=label(m,w,h).L,tot={};let mb=0;
+ for(const c of raw){const q=c.p[c.p.length>>1];c.k=0;for(let j=-2;j<3&&!c.k;j++)for(let i=-2;i<3;i++){const v=M[(q[1]+j|0)*w+(q[0]+i|0)];if(v){c.k=v;break}}tot[c.k]=(tot[c.k]||0)+c.p.length+(c.fr?1e7:0)}
+ for(const k in tot)mb=Math.max(mb,tot[k]);
+ const out=raw.map(r=>{const c=curve(r,o.smooth,lw);let hit=0,n=0;const s=Math.max(1,r.p.length>>6),P=r.p,L=P.length,out1=(x,y)=>x<0||y<0||x>=w||y>=h||O[(y|0)*w+(x|0)];for(let i=0;i<L;i+=s){const a=P[r.closed?(i-3+L)%L:Math.max(0,i-3)],b=P[r.closed?(i+3)%L:Math.min(L-1,i+3)],u=unit(sub(b,a)),q=P[i],S=g=>[1,1.7].some(k=>out1(q[0]-u[1]*R*k*g,q[1]+u[0]*R*k*g));n++;if(S(1)!==S(-1))hit++}c.outer=hit>n/2;c.main=tot[r.k]===mb||tot[r.k]>=1e7;c.area=0;for(let i=1;i<c.pl.length;i++)c.area+=(c.pl[i-1][0]*c.pl[i][1]-c.pl[i][0]*c.pl[i-1][1])/2;c.area=Math.abs(c.area);return c}).filter(c=>c.len>2);
+ /* smoothing can lift a line off the end that meets it: put every joined end back on its neighbour */
+ const near=lw*2+6,bb=out.map(c=>{let a=1e9,b=1e9,d=-1e9,e=-1e9;for(const p of c.pl){a=Math.min(a,p[0]);b=Math.min(b,p[1]);d=Math.max(d,p[0]);e=Math.max(e,p[1])}return[a-near,b-near,d+near,e+near]});
+ for(let i=0;i<out.length;i++){const c=out[i];if(c.closed)continue;for(const k of[0,1]){if(k?c.o1:c.o0)continue;const n=c.pl.length,p=c.pl[k?n-1:0];if(o.frame&&(p[0]<1||p[1]<1||p[0]>w-1||p[1]>h-1))continue;let bd=near,z=null;
+  out.forEach((t,j)=>{const B=bb[j];if(p[0]<B[0]||p[1]<B[1]||p[0]>B[2]||p[1]>B[3])return;const L=t.pl,m=L.length;for(let q=1;q<=m-(t.closed?0:1);q++){if(j===i&&(k?q>m*.6:q<m*.4))continue;const a=L[q-1],d=sub(L[q%m],a),u=Math.max(0,Math.min(1,dot(sub(p,a),d)/(dot(d,d)||1))),y=add(a,d,u),g=Math.hypot(y[0]-p[0],y[1]-p[1]);if(g<bd){bd=g;z=y}}});
+  if(z&&bd>.02){const d=sub(z,p),b=c.b[k?c.b.length-1:0];if(k){b[3]=z;b[2]=add(b[2],d);c.pl[n-1]=z}else{b[0]=z;b[1]=add(b[1],d);c.pl[0]=z}for(let t=1;t<8&&n>8;t++)c.pl[k?n-9+t:t]=bez(b,t/8)}}}
+ if(o.frame){const q=[[0,0],[w,0],[w,h],[0,h],[0,0]];out.unshift({b:q.slice(1).map((z,i)=>[q[i],add(q[i],sub(z,q[i]),1/3),add(q[i],sub(z,q[i]),2/3),z]),pl:q,closed:true,o0:0,o1:0,fill:false,len:2*(w+h),outer:true,main:true,area:w*h})}
+ const dv=[];for(const c of raw)if(!c.fill)for(let i=0;i<c.p.length;i+=9){const q=c.p[i];dv.push(nz.D[Math.min(h-1,q[1]|0)*w+Math.min(w-1,q[0]|0)])}dv.sort((a,b)=>a-b);const typ=dv.length?dv[dv.length>>1]:0;
+ for(let i=out.length;i--;){const c=out[i];let pk=1;if(c.fill&&c.area<lw*lw*4){pk=0;const xs=c.pl.map(q=>q[0]),ys=c.pl.map(q=>q[1]);for(let y=Math.max(0,Math.min(...ys)|0);y<=Math.min(h-1,Math.max(...ys));y++)for(let x=Math.max(0,Math.min(...xs)|0);x<=Math.min(w-1,Math.max(...xs));x++)pk=Math.max(pk,nz.D[y*w+x])}if(o.mode==='line'&&(c.fill?c.area<lw*lw*.9||pk<typ*.95:!c.closed&&c.o0&&c.o1&&c.len<lw*2.2))out.splice(i,1)}
+ out.X=X;out.lw=lw;out.t=t;out.lo=lo;return out}
+/* ---------- toast, dialogs, steps ---------- */
+let tt;function toast(t,o={}){const e=$('toast');e.textContent=t;clearTimeout(tt);const hide=()=>{try{e.hidePopover()}catch{}};if(o.undo||o.stay){const b=document.createElement('button');b.textContent=o.undo?'Undo':'OK';b.onclick=()=>{hide();if(o.undo)$('undo').click()};e.append(b)}try{if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}catch{}if(!o.stay)tt=setTimeout(hide,o.undo?8000:6000)}
+const say=t=>{if(t)toast(t)};
+function dialog(h,body,acts){const d=$('dlg');d.innerHTML=`<h2 id="dt">${h}</h2>${body}<div class="acts"></div>`;for(const[t,f,m]of acts){const b=document.createElement('button');b.textContent=t;if(m)b.className='main';b.onclick=()=>{d.close();f&&f()};d.lastChild.append(b)}if(!d.open)d.showModal();d.scrollTop=0}
+/* ---------- hints ---------- */
+let seen={};try{seen=JSON.parse(localStorage.getItem('sketch-hints')||'{}')}catch{}
+const mark=k=>{seen[k]=1;try{localStorage.setItem('sketch-hints',JSON.stringify(seen))}catch{}};
+const goal=t=>{const g=$('goal').querySelector('span');if(g.textContent===t)return;g.textContent=t;g.className='';void g.offsetWidth;g.className='new'};
+const HINT={1:[['.main','Start here','Press this button and pick the photo of your sketch.','tap'],['#sample','Want to practice first?','This opens a sample fish, so you can try everything safely.','tap']],
+2:[['.pic','Move the yellow dots','Put your finger or mouse on a dot and hold. Slide it to the corner of the paper, then let go. Do this for all four corners.','drag'],['#paper','Tell me the paper size','If you know it, the laser file comes out the same size as your drawing. If not, leave it on “I’m not sure”.','tap'],['#turn','Is the photo sideways?','Press this until the drawing is the right way up.','tap'],['#next','Then press Next','I will find all the pen lines for you.','tap']],
+3:[['#view','Tap a line to switch it','Red lines are cut all the way through. Blue lines are only etched on the surface. Tap a line and it changes to the other kind.','tap'],['#tools','Pick a tool to fix a line','You can move a line, draw a missing one, or erase one. A small picture shows how each tool works.','tap'],['#undo','Made a mistake?','Undo takes back your last change. You can press it as many times as you like.','tap'],['#zi','Hard to see?','Bigger and Smaller change how close you are.','tap'],['#next','When it looks right, press Next','You can always come back.','tap']],
+4:[['#s4 .size','Check the size','This is how big the finished piece will be. Change the width and the height follows.','tap'],['#save','Save the file','Press this, then send the file to the person with the laser.','tap']]};
+let tour=null;
+function runTour(n){const l=HINT[n].filter(h=>{const e=document.querySelector(h[0]);return e&&e.offsetParent!==null||h[0]==='#next'});tour={n,l,i:0};mark('s'+n);try{$('toast').hidePopover()}catch{}if(!$('tour').open)$('tour').showModal();tourShow()}
+function tourShow(){const{l,i,n}=tour,[q,h,t,g]=l[i],e=document.querySelector(q),last=i===l.length-1;if(!e.closest('nav'))e.scrollIntoView({block:'center'});
+ $('tip').innerHTML=`<small>Hint ${i+1} of ${l.length}</small><h3 id="tiph">${h}</h3><p>${t}</p><div class="acts">${last?'<span></span>':'<button class="skip">Skip hints</button>'}<button class="main">${last?'Got it':'Next hint'}</button></div>`;
+ $('tip').querySelector('.main').onclick=()=>{if(last)$('tour').close();else{tour.i++;tourShow()}};if(!last)$('tip').querySelector('.skip').onclick=()=>$('tour').close();tourPlace();$('tip').querySelector('.main').focus({preventScroll:true})}
+function tourPlace(){if(!tour||!$('tour').open)return;const[q,,,g]=tour.l[tour.i],b=document.querySelector(q).getBoundingClientRect(),W=innerWidth,H=innerHeight,T=$('tip'),x=Math.max(6,b.left-8),y=Math.max(6,b.top-8),w=Math.min(W-12,b.right+8)-x,h=Math.min(H-6,b.bottom+8)-y;Object.assign($('hole').style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'});
+ const tw=T.offsetWidth,th=T.offsetHeight,side=b.right+tw+24<W?b.right+20:b.left-tw-24>0?b.left-tw-20:-1;let L=Math.max(12,Math.min(W-tw-12,b.left)),P;if(b.bottom+th+24<H)P=b.bottom+20;else if(b.top-th-24>0)P=b.top-th-20;else if(side>0){L=side;P=Math.max(12,Math.min(H-th-12,b.top))}else P=H-th-12;T.style.left=L+'px';T.style.top=P+'px';
+ const m=$('hand');let hx=b.left+b.width*.5,hy=b.top+b.height*.6;if(q==='.pic'&&cor.length){const c=$('photo').getBoundingClientRect(),k=c.width/src.width;hx=c.left+cor[0][0]*k;hy=c.top+cor[0][1]*k}else if(q==='#view'){hx=b.left+b.width*.55;hy=b.top+b.height*.3}m.style.left=hx-22+'px';m.style.top=hy-8+'px';m.setAttribute('class',g);m.style.display=hy>P&&hy<P+th&&hx>L&&hx<L+tw?'none':''}
+$('tour').addEventListener('close',()=>{tour=null;$('s'+at1).querySelector('h2').focus({preventScroll:true})});addEventListener('resize',tourPlace);
+$('how').onclick=()=>runTour(at1);
+const hints=(n,ms=450)=>{if(!seen['s'+n])setTimeout(()=>{if(at1===n&&!document.querySelector('dialog[open]')&&!busy)runTour(n)},ms)};
+/* a glow on the likely next button when nothing has happened for a while */
+let idle;const wake=()=>{document.querySelectorAll('.nudge').forEach(e=>e.classList.remove('nudge'));clearTimeout(idle);idle=setTimeout(()=>{if(document.querySelector('dialog[open]')||busy)return;const e=at1===1?document.querySelector('#s1 .main'):at1===4?$('save'):!$('qb').hidden&&at1===3?$('qb'):$('next');e.classList.add('nudge')},15000)};for(const e of['pointerdown','keydown','wheel'])addEventListener(e,wake,{passive:true,capture:true});wake();
+const WHY={gap:'I found a line that stops before it meets another one. For a piece to come loose, the cut has to go all the way around.',dbl:'Two strokes run side by side here. If they are really one line, the laser should only cut it once.',faint:'This mark is very light. It could be a pencil line you want, or just a smudge.',job:'This shape sits inside your drawing. Cutting it makes a hole. Etching it only marks the surface.'};
+let at1=1,dirty=true,asked=false;const edited=()=>paths.some(p=>p.own);
+function step(n,keep){at1=n;for(let i=1;i<5;i++)$('s'+i).hidden=i!==n;[...$('steps').children].forEach((l,i)=>{l.className=i+1===n?'on':i+1<n?'ok':'';l.firstChild.textContent=i+1<n?'✓':i+1;if(i+1===n)l.setAttribute('aria-current','step');else l.removeAttribute('aria-current')});
+ $('nav').hidden=n===1;$('new').hidden=n===1;$('next').hidden=n===4;$('next').textContent=n===2?'Next: find the lines':'Next: save';scrollTo(0,0);$('s'+n).querySelector('h2').focus({preventScroll:true});
+ goal({1:'Choose a photo of your sketch.',2:'Slide each yellow dot onto a corner of the paper. Then press Next.',3:'Tap a line to switch it between cut and etch. Press Next when it looks right.',4:'Check the size, then press Save.'}[n]);wake();if(n!==3)hints(n);if(n===2){handles();requestAnimationFrame(()=>{const p=document.querySelector('.pic'),b=p.getBoundingClientRect(),f=$('nav').getBoundingClientRect().top;if(b.bottom>f)scrollBy(0,Math.min(b.bottom-f+16,b.top-8))})}if(n===3){if(keep);else if(dirty){goal('One moment. I am finding your pen lines.');asked=false;go(true)}else{draw();hints(3)}}if(n===4){draw(true);preview()}}
+$('next').onclick=()=>{if(at1===3&&busy)return;if(at1===2&&dirty&&edited())return dialog('Find the lines again?','<p>You moved the corners or changed the paper. The lines will be found again, and the changes you made to them will be lost.</p>',[['Find them again',()=>step(3),1],['Go back',null]]);if(at1===3&&questions().length&&!qSkip)return dialog(`${questions().length===1?'One question is':Math.min(8,questions().length)+' questions are'} left`,'<p>Answering them makes the file more accurate. If you skip them, the lines stay as they were drawn.</p>',[['Answer them',openQ,1],['Skip them',()=>{qSkip=true;step(4)}]]);step(at1+1)};
+$('back').onclick=()=>step(at1-1);
+$('new').onclick=()=>dialog('Start a new sketch?','<p>Save the file first if you still need this one. Until you choose a new photo, you can come back to it.</p>',[['Keep working on this one',null,1],['Start a new sketch',()=>{store.now();$('resume').hidden=false;step(1)}]]);
+$('helpb').onclick=()=>dialog('How it works','<ol><li><b>Photo.</b> Choose a photo of your sketch.</li><li><b>Paper.</b> Put a yellow dot on each corner of the paper.</li><li><b>Lines.</b> Answer a few questions. Tap a line to switch it between cut and etch.</li><li><b>Save.</b> Save the file and send it to the person with the laser.</li></ol><p>You can’t break anything. The Undo button takes back your last change.</p>',[['OK',null,1],['Show the hints again',()=>{seen={};runTour(at1)}]]);
+$('opt').onclick=()=>$('od').showModal();$('oddone').onclick=()=>$('od').close();$('split').onclick=()=>{$('od').close();pick('k')};
+/* keeps the last sketch in this browser so closing the page loses nothing */
+const store={t:0,db(){return new Promise((ok,no)=>{const q=indexedDB.open('sketch-laser',1);q.onupgradeneeded=()=>q.result.createObjectStore('s');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)})},
+ async put(k,v){try{const d=await this.db();await new Promise((ok,no)=>{const t=d.transaction('s','readwrite');t.objectStore('s').put(v,k);t.oncomplete=ok;t.onerror=no});d.close()}catch{}},async get(k){try{const d=await this.db();const v=await new Promise((ok,no)=>{const q=d.transaction('s').objectStore('s').get(k);q.onsuccess=()=>ok(q.result);q.onerror=no});d.close();return v}catch{}},
+ later(){clearTimeout(this.t);this.t=setTimeout(()=>this.now(),700)},
+ now(){clearTimeout(this.t);if(!cor.length)return;return this.put('work',{cor,skip,scale,keepW,dirty,qSkip,lw:paths.lw,X:paths.X,f:Object.fromEntries(['paper','pw','ph','name','preset','pick','smooth','speck','gap','mode','unit','border','margin','puz','smart'].map(i=>[i,$(i).type==='checkbox'?$(i).checked:$(i).value])),paths:paths.map(({b,pl,closed,fill,len,outer,main,area,op,auto,id,own,set})=>({b,pl,closed,fill,len,outer,main,area,op,auto,id,own,set}))})}};
+/* finds the sheet of paper: the biggest bright patch with four straight sides */
+function findPaper(c){const k=320/Math.max(c.width,c.height),w=Math.round(c.width*k),h=Math.round(c.height*k),t=document.createElement('canvas');t.width=w;t.height=h;const x=t.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,w,h);const d=x.getImageData(0,0,w,h).data,n=w*h,g=new Uint8Array(n),H=new Uint32Array(256);for(let i=0;i<n;i++){g[i]=(Math.min(d[4*i],d[4*i+1],d[4*i+2])+d[4*i+1])/2;H[g[i]]++}
+ let S=0;for(let i=0;i<256;i++)S+=i*H[i];let b=0,sb=0,best=0,th=128;for(let i=0;i<256;i++){b+=H[i];if(!b||b===n)continue;sb+=i*H[i];const v=b*(n-b)*(sb/b-(S-sb)/(n-b))**2;if(v>best){best=v;th=i}}
+ const m=new Uint8Array(n);for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++)m[y*w+X]=g[y*w+X]>th?1:0;{const o=m.slice();for(let i=w;i<n-w;i++)if(!(o[i]&o[i-1]&o[i+1]&o[i-w]&o[i+w]))m[i]=0}const{L,area}=label(m,w,h);let id=0;for(let i=1;i<area.length;i++)if(!id||area[i]>area[id])id=i;if(!id)return null;
+ const e=[[1e9],[-1e9],[-1e9],[1e9]];for(let i=0;i<n;i++)if(L[i]===id){const X=i%w,y=(i-X)/w,a=X+y,q=X-y;if(a<e[0][0])e[0]=[a,X,y];if(q>e[1][0])e[1]=[q,X,y];if(a>e[2][0])e[2]=[a,X,y];if(q<e[3][0])e[3]=[q,X,y]}
+ const q=e.map(v=>[v[1]+.5,v[2]+.5]);let A=0;for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4];A+=(a[0]*b[1]-b[0]*a[1])/2}if(A<n*.2||A>n*.96||area[id]<A*.8||area[id]>A*1.06)return null;
+ for(let i=0;i<4;i++){const a=q[i],b=q[(i+1)%4],l=Math.hypot(b[0]-a[0],b[1]-a[1]),nx=(b[1]-a[1])/l,ny=-(b[0]-a[0])/l,D=[];for(let t=.08;t<.93;t+=.04){const px=a[0]+(b[0]-a[0])*t,py=a[1]+(b[1]-a[1])*t,at=k=>{const X=px+nx*k|0,Y=py+ny*k|0;return X<0||Y<0||X>=w||Y>=h?-1:g[Y*w+X]},o=at(4),j=at(-4);if(o>=0&&j>=0)D.push(j-o)}D.sort((a,b)=>a-b);if(D.length>5&&D[D.length>>2]<18)return null}const cx=q.reduce((a,v)=>a+v[0],0)/4,cy=q.reduce((a,v)=>a+v[1],0)/4;return q.map(v=>[(v[0]+(cx-v[0])*.008)/k,(v[1]+(cy-v[1])*.008)/k])}
+/* ---------- picture ---------- */
+let src=document.createElement('canvas'),cor=[],rect=null,nz=null,paths=[],faint=[],skip=[],hist=[],tool='t',zoom=1,scale=0,box=null,keepW=0,rw=1,rh=1,fresh=true;
+const sizeOf=()=>{const v=$('paper').value;return v==='custom'?'p'+(+$('pw').value||6)*IN+'x'+(+$('ph').value||4)*IN:v},framed=()=>sizeOf()[0]==='p'&&$('mode').value==='line';
+function warp(){const pv=sizeOf(),pp=pv.replace('p','').split('x').map(Number),d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]),[A,B,C,D]=cor;
+ let W=(d(A,B)+d(D,C))/2,H=(d(A,D)+d(B,C))/2,mm=0;if(pp.length===2){const[s,l]=pp,p=$('paper').value==='custom'?pp:W>H?[l,s]:[s,l];W=p[0];H=p[1];mm=p[0]}
+ const k=2200/Math.max(W,H);W=Math.max(40,Math.round(W*k));H=Math.max(40,Math.round(H*k));
+ const M=[],to=[[0,0],[W,0],[W,H],[0,H]];to.forEach(([x,y],i)=>{const[u,v]=cor[i];M.push([x,y,1,0,0,0,-u*x,-u*y,u],[0,0,0,x,y,1,-v*x,-v*y,v])});
+ for(let i=0;i<8;i++){let p=i;for(let r=i;r<8;r++)if(Math.abs(M[r][i])>Math.abs(M[p][i]))p=r;[M[i],M[p]]=[M[p],M[i]];for(let r=0;r<8;r++)if(r!==i){const f=M[r][i]/M[i][i];for(let c=i;c<9;c++)M[r][c]-=f*M[i][c]}}
+ const q=M.map((r,i)=>r[8]/r[i]),sw=src.width,sh=src.height,S=src.getContext('2d').getImageData(0,0,sw,sh).data;
+ rect=document.createElement('canvas');rect.width=W;rect.height=H;const cx=rect.getContext('2d'),im=cx.createImageData(W,H),o=im.data;
+ for(let y=0,j=0;y<H;y++)for(let x=0;x<W;x++,j+=4){const X=x+.5,Y=y+.5,z=q[6]*X+q[7]*Y+1,u=Math.max(0,Math.min(sw-1.001,(q[0]*X+q[1]*Y+q[2])/z-.5)),v=Math.max(0,Math.min(sh-1.001,(q[3]*X+q[4]*Y+q[5])/z-.5)),a=u|0,b=v|0,s=u-a,t=v-b,i=(b*sw+a)*4,r=i+4*(a<sw-1),e=b<sh-1?sw*4:0;
+  for(let c=0;c<3;c++)o[j+c]=(S[i+c]*(1-s)+S[r+c]*s)*(1-t)+(S[i+e+c]*(1-s)+S[r+e+c]*s)*t;o[j+3]=255}
+ cx.putImageData(im,0,0);rw=W;rh=H;nz=normalise(o,W,H,1/Math.max(.2,Math.hypot(cor[1][0]-cor[0][0],cor[1][1]-cor[0][1])/W));if(mm){scale=mm/W;keepW=0}else keepW=keepW||(box&&scale&&!fresh?box[2]*scale:152.4);rect.url=rect.toDataURL('image/jpeg',.8)}
+function handles(){if(!cor.length)return;const w=src.width,h=src.height,r=w/$('photo').clientWidth||1,s=$('handles');s.setAttribute('viewBox',`0 0 ${w} ${h}`);
+ const html=`<path d="M0 0H${w}V${h}H0Z M${cor.map(c=>c.join(' ')).join('L')}Z" fill="#1d1b19" fill-opacity=".45" fill-rule="evenodd"/><path d="M${cor.map(c=>c.join(' ')).join('L')}Z" fill="none" stroke="#ffc62b" stroke-width="${3*r}"/>`+cor.map((c,i)=>`<circle data-i="${i}" cx="${c[0]}" cy="${c[1]}" r="${36*r}" fill="#ffc62b" fill-opacity=".35"/><circle data-i="${i}" cx="${c[0]}" cy="${c[1]}" r="${(i===drag?17:13)*r}" class="dot" fill="#ffc62b" stroke="#1d1b19" stroke-width="${3*r}"/>`).join('');const t=document.createElementNS('http://www.w3.org/2000/svg','svg');t.innerHTML=html;if(s.childElementCount!==t.childElementCount)s.replaceChildren(...t.childNodes);else[...t.children].forEach((n,k)=>{for(const a of n.attributes)if(s.children[k].getAttribute(a.name)!==a.value)s.children[k].setAttribute(a.name,a.value)})}
+function show(c,cs){src=c;const p=$('photo');p.width=c.width;p.height=c.height;p.getContext('2d').drawImage(c,0,0);cor=cs||[[0,0],[c.width,0],[c.width,c.height],[0,c.height]];dirty=true;$('photo').parentNode.style.setProperty('--ar',c.width/c.height);step(2);handles();store.later()}
+let drag=-1,grab=[0,0];function loupe(){const l=$('loupe');l.hidden=drag<0;if(drag<0)return;const[a,b]=cor[drag],x=l.getContext('2d'),z=src.width/$('photo').clientWidth*34;x.fillStyle='#777';x.fillRect(0,0,340,340);x.drawImage(src,a-z,b-z,z*2,z*2,0,0,340,340);x.strokeStyle='#ffc62b';x.lineWidth=5;x.beginPath();x.moveTo(170,40);x.lineTo(170,300);x.moveTo(40,170);x.lineTo(300,170);x.stroke();const W=$('photo').clientWidth,H=$('photo').clientHeight,L=a/src.width<.5;l.style.left=L?Math.max(6,W-180)+'px':'10px';l.style.top=b/src.height<.5?Math.max(6,H-180)+'px':'10px'}
+$('handles').addEventListener('pointerdown',e=>{const i=e.target.dataset.i;if(i===undefined)return;e.preventDefault();drag=+i;{const b=$('photo').getBoundingClientRect(),k=src.width/b.width;grab=[cor[drag][0]-(e.clientX-b.left)*k,cor[drag][1]-(e.clientY-b.top)*k]}$('handles').setPointerCapture(e.pointerId);handles();loupe()});
+/* on a phone, a finger on a dot or a line tool drags instead of scrolling the page */
+for(const n of['touchstart','touchmove']){$('handles').addEventListener(n,e=>{if(drag>=0||e.target.dataset.i!==undefined)e.preventDefault()},{passive:false});$('out').addEventListener(n,e=>{if(tool==='m'||tool==='d')e.preventDefault()},{passive:false})}
+$('handles').addEventListener('pointermove',e=>{if(drag<0)return;const b=$('photo').getBoundingClientRect(),k=src.width/b.width;cor[drag]=[Math.max(0,Math.min(src.width,(e.clientX-b.left)*k+grab[0])),Math.max(0,Math.min(src.height,(e.clientY-b.top)*k+grab[1]))];handles();loupe()});
+for(const n of['pointerup','pointercancel'])$('handles').addEventListener(n,()=>{if(drag>=0){drag=-1;handles();loupe();dirty=true;store.later()}});
+new ResizeObserver(()=>{if(drag<0&&cor.length)handles()}).observe($('photo'));
+async function load(f){if(!f)return;try{let im;try{im=await createImageBitmap(f)}catch{im=new Image();im.src=URL.createObjectURL(f);await im.decode()}
+  const k=Math.min(1,2800/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k|0;c.height=im.height*k|0;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);
+  paths=[];skip=[];hist=[];fresh=true;keepW=0;$('paper').value='';cust();$('preset').value='auto';$('name').value=(f.name||'sketch').replace(/\.[^.]*$/,'')||'sketch';qSkip=false;zoom=1;const q=findPaper(c);show(c,q);store.put('photo',c.toDataURL('image/jpeg',.9));toast(q?'I found the paper. Move the dots if they are off.':'Drag the dots to the corners of the paper.')}
+ catch{toast('That photo would not open. Try a different one, or save it as a JPG first.',{stay:1})}}
+$('file').onchange=e=>{load(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();load(e.dataTransfer.files[0])});addEventListener('paste',e=>{const f=[...e.clipboardData.files].find(f=>f.type.startsWith('image/'));if(f)load(f)});
+$('turn').onclick=()=>{const t=$('pw').value;$('pw').value=$('ph').value;$('ph').value=t;const w=src.width,h=src.height,c=document.createElement('canvas');c.width=h;c.height=w;const x=c.getContext('2d');x.translate(h,0);x.rotate(Math.PI/2);x.drawImage(src,0,0);const n=cor.map(([a,b])=>[h-b,a]);paths=[];skip=[];hist=[];show(c,[n[3],n[0],n[1],n[2]]);store.put('photo',c.toDataURL('image/jpeg',.9))};
+$('whole').onclick=()=>{cor=[[0,0],[src.width,0],[src.width,src.height],[0,src.height]];$('paper').value='';cust();handles();dirty=true;store.later()};
+/* ---------- lines ---------- */
+const LW=()=>paths.lw||6,isFill=p=>p.fill,auto=p=>{const v=$('preset').value,et=p.fill?'e':'s';if(v==='c')return'c';if(v==='s')return et;if(v==='auto')return p.outer&&!p.dangle&&!(p.fill&&$('mode').value==='line')?'c':et;return $('mode').value==='outline'?(p.outer?'c':'e'):p.fill?'e':p.main?'c':et};
+const ptAt=(L,q,skipEnd)=>{let bd=1e9,z=null,at=0;const m=L.length;for(let i=1;i<m;i++){if(skipEnd&&(skipEnd>0?i>m*.6:i<m*.4))continue;const a=L[i-1],dx=L[i][0]-a[0],dy=L[i][1]-a[1],l=dx*dx+dy*dy||1,u=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l)),x=a[0]+dx*u,y=a[1]+dy*u,g=Math.hypot(x-q[0],y-q[1]);if(g<bd){bd=g;z=[x,y];at=i-1+u}}return{d:bd,z,at}};
+const box4=p=>{if(!p.bb){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const q of p.pl){a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[0]);d=Math.max(d,q[1])}p.bb=[a,b,c,d]}return p.bb},inBox=(p,q,r)=>{const b=box4(p);return q[0]>=b[0]-r&&q[1]>=b[1]-r&&q[0]<=b[2]+r&&q[1]<=b[3]+r};
+function nearest(ps,q,max){let b={i:-1,d:max};ps.forEach((p,i)=>{if(p.op==='x'||!inBox(p,q,b.d))return;const n=ptAt(p.pl,q);if(n.d<b.d)b={i,...n}});return b}
+/* nearest place on any other line, or on the far part of the same line */
+function meet(ps,i,k,max){const p=ps[i],q=p.pl[k?p.pl.length-1:0];let b={i:-1,d:max};ps.forEach((t,j)=>{if(t.op==='x'||t.fill&&$('mode').value==='line'||!inBox(t,q,b.d))return;const n=ptAt(t.pl,q,j===i?(k?1:-1):0);if(n.d<b.d)b={i:j,...n}});return b}
+const endsOf=ps=>{if(ps.ends)return ps.ends;const o=[];ps.forEach((p,i)=>{if(p.op==='x'||p.closed||p.fill)return;for(const k of[0,1]){const q=p.pl[k?p.pl.length-1:0];if(framed()&&(q[0]<1||q[1]<1||q[0]>rw-1||q[1]>rh-1))continue;if(meet(ps,i,k,1.6).i<0)o.push({i,k,q})}});return ps.ends=o};
+const dense=L=>{const o=[L[0]];for(let i=1;i<L.length;i++){const n=Math.max(1,Math.round(Math.hypot(L[i][0]-L[i-1][0],L[i][1]-L[i-1][1])));for(let j=1;j<=n;j++)o.push([L[i-1][0]+(L[i][0]-L[i-1][0])*j/n,L[i-1][1]+(L[i][1]-L[i-1][1])*j/n])}return o};
+const re=(p,pts,sm=.6)=>{const c=curve({p:pts,closed:p.closed},sm,LW());return{...p,b:c.b,pl:c.pl,len:c.len,bb:null}};
+const list2=(a)=>{const o=a.filter(Boolean);o.lw=paths.lw;o.X=paths.X;return o};
+/* after an edit, ends that sat on a moved line follow it */
+function heal(old,ps,reach){const was=old.map((p,i)=>i),o=ps.slice(),op=new Set(endsOf(old).map(e=>old[e.i].id+'_'+e.k));for(let i=0;i<o.length;i++){const p=o[i];if(!p||p.closed||p.fill||p.op==='x')continue;for(const k of[0,1]){if(op.has(p.id+'_'+k))continue;const q=o[i].pl[k?o[i].pl.length-1:0];if(framed()&&(q[0]<1||q[1]<1||q[0]>rw-1||q[1]>rh-1))continue;const m=meet(o,i,k,reach);if(m.i>=0&&m.d>.05)o[i]=moveEnd(o[i],k,m.z)}}return o}
+function moveEnd(p,k,z){const n=p.pl.length,q=p.pl[k?n-1:0],d=sub(z,q),R=Math.max(LW()*2,Math.hypot(...d)*3);let l=0;const D=dense(p.pl),m=D.length,o=D.slice();for(let i=0;i<m&&i<R;i++){const j=k?m-1-i:i,t=(1+Math.cos(Math.PI*i/R))/2;o[j]=add(D[j],d,t)}const r=re(p,o);r.pl[k?r.pl.length-1:0]=z;if(k)r.b[r.b.length-1][3]=z;else r.b[0][0]=z;return r}
+let nid=1;const mkPath=(pts,op)=>{const c=curve({p:pts,closed:false},.8,LW());return{...c,op,id:nid++,area:0,main:true,own:true}};
+/* ---------- tracing run ---------- */
+const push=()=>{hist.push(paths);if(hist.length>60)hist.shift()},set=n=>{push();n.lw=n.lw||paths.lw;n.X=n.X||paths.X;n.lo=n.lo||paths.lo;n.joins=n.joins||paths.joins;paths=n;draw()};
+let timer,wantWarp=false,auto1=0;let busy=false;function load1(on){busy=on;$('skel').hidden=!on;$('s3').classList.toggle('busy',on);$('next').disabled=on;$('view').setAttribute('aria-busy',on)}
+function go(w){wantWarp=wantWarp||w;clearTimeout(timer);load1(true);timer=setTimeout(()=>{const moved=wantWarp;wantWarp=false;if(moved)warp();if(moved&&keepW)scale=scale||keepW/rw;
+ const o={frame:framed(),mode:$('mode').value,pick:+$('pick').value,smooth:+$('smooth').value,speck:+$('speck').value,gap:+$('gap').value},old=paths,ch=old.filter(p=>p.op!==p.auto),edits=old.some(p=>p.own);
+ let n=trace(nz,rw,rh,o);n.forEach(p=>{p.id=nid++;p.op='c'});if($('preset').value==='auto'&&o.mode==='line'){const R=Math.max((n.lw||6)*7,Math.max(rw,rh)*.028);n.ends=null;for(const e of endsOf(n)){const p=n[e.i];if(meet(n,e.i,e.k,R).i<0)p.dangle=true}n.ends=null}n.forEach(p=>{p.op=p.auto=auto(p)});
+ if(moved){hist=[];skip=[]}else if(old.length)hist.push(old);
+ if(!moved&&ch.length)n.forEach(p=>{const v={};for(const f of[.2,.5,.8]){const q=nearest(ch.map(c=>({...c,op:'c'})),p.pl[p.pl.length*f|0],8);if(q.i>=0){const k=ch[q.i].op;v[k]=(v[k]||0)+1}}const b=Object.entries(v).sort((a,b)=>b[1]-a[1])[0];if(b&&b[1]>1)p.op=b[0]});
+ paths=n;auto1=0;faint=[];
+ if(o.mode==='line'){/* strokes that nearly touch are one stroke drawn twice */
+  for(let g=0;g<60;g++){const d=doubles(paths,LW()*1.6).find(d=>d.cover>.6||d.mean<LW()*1.3);if(!d)break;const m=merge(paths,d,'mid');if(!m)break;m.lw=n.lw;m.X=n.X;paths=m;auto1++}
+  paths.lo=n.lo;const kept=new Map(paths.filter(p=>p.op!==p.auto).map(p=>[p.id,p.op]));if($('smart').checked){const z=smartJoin(paths);z.lw=n.lw;paths=z}if($('preset').value==='auto')paths=classify(paths);if(kept.size)paths.forEach(p=>{if(kept.has(p.id)){p.op=kept.get(p.id);p.set=true}});
+  const t2=trace(nz,rw,rh,{...o,faint:true});faint=t2.filter(p=>!p.fill&&p.len>Math.max(45,LW()*7)&&!(o.frame&&p.closed&&p.pl.length===5)&&p.pl.filter(q=>nearest(paths,q,LW()*2.2).i>=0).length<p.pl.length*.15).sort((a,b)=>b.len-a.len).slice(0,8);faint.forEach(p=>{p.id=nid++;p.op=p.auto=auto(p)})}
+ dirty=false;fresh=false;load1(false);draw();joined();if(!moved)toast(edits?'Lines found again. Undo brings back your changes.':'Lines updated.',{undo:edits});else if(!asked){asked=true;const n=questions().length;if(n)openQ();else hints(3,100)}tellTool()},140)}
+/* ---------- double strokes ---------- */
+function doubles(ps,D){const S=5,all=[],grid=new Map(),cell=Math.max(8,D);ps.forEach((p,i)=>{if(p.op==='x'||p.fill||p.len<LW()*4)return;const L=dense(p.pl),n=Math.floor((L.length-1)/S);p.sm=[];for(let j=0;j<=n;j++){const a=L[Math.max(0,j*S-4)],b=L[Math.min(L.length-1,j*S+4)],q={i,j,p:L[j*S],u:unit(sub(b,a))};p.sm.push(q);const k=(q.p[0]/cell|0)+'_'+(q.p[1]/cell|0);if(!grid.has(k))grid.set(k,[]);grid.get(k).push(q)}});
+ const out=new Map();ps.forEach((p,i)=>{if(!p.sm||p.op==='x')return;const runs=new Map();for(const q of p.sm){const X=q.p[0]/cell|0,Y=q.p[1]/cell|0,b=new Map();for(let x=X-1;x<=X+1;x++)for(let y=Y-1;y<=Y+1;y++)for(const t of grid.get(x+'_'+y)||[]){if(t.i===i||Math.abs(dot(t.u,q.u))<.93)continue;const v=sub(t.p,q.p),d=Math.hypot(...v);if(Math.abs(dot(v,q.u))>S)continue;if(d<D&&(!b.has(t.i)||d<b.get(t.i)))b.set(t.i,d)}
+   for(const[j,d]of b){if(!runs.has(j))runs.set(j,[]);const l=runs.get(j),z=l[l.length-1];if(z&&q.j-z.e<=4){z.e=q.j;z.ds.push(d)}else l.push({s:q.j,e:q.j,ds:[d]})}}
+  for(const[j,l]of runs)for(const z of l){const L=(z.e-z.s)*S,mean=z.ds.reduce((a,b)=>a+b)/z.ds.length,sl=Math.abs(z.ds[0]-z.ds[z.ds.length-1])/Math.max(1,L);if(L<Math.max(LW()*5,mean*3)||mean<.3||sl>.13)continue;const cover=L/p.len,k=Math.min(i,j)+'_'+Math.max(i,j),v=out.get(k);if(!v||cover>v.cover)out.set(k,{a:j,b:i,s:z.s*S,e:z.e*S,mean,cover,L})}});
+ ps.forEach(p=>delete p.sm);return[...out.values()].sort((a,b)=>b.cover-a.cover)}
+/* keep: 'mid' one line between them, 'a' or 'b' one of the two */
+function merge(ps,d,keep){const A=ps[d.a],B=ps[d.b],T=LW()*3;if(!A||!B)return null;const LB=dense(B.pl),n=LB.length,s=d.s<T?0:d.s,e=n-1-d.e<T?n-1:d.e,part=LB.slice(s,e+1),o=ps.slice();
+ if(keep!=='a'){const LA=dense(A.pl),m=LA.length,hit=LA.map(q=>ptAt(part,q)),on=hit.map(h=>h.at>.5&&h.at<part.length-1.5&&h.d<d.mean*2.5+4),i0=on.indexOf(true),i1=on.lastIndexOf(true);if(i0<0)return null;const w=keep==='mid'?.5:1,tp=Math.max(10,d.mean*6);
+  const pts=LA.map((q,i)=>{if(i<i0||i>i1)return q;let k=w;if(i0>2||A.closed)k=Math.min(k,w*(i-i0)/tp);if(i1<m-3||A.closed)k=Math.min(k,w*(i1-i)/tp);return[q[0]+(hit[i].z[0]-q[0])*k,q[1]+(hit[i].z[1]-q[1])*k]});o[d.a]=re(A,pts,1)}
+ if(B.op==='c'&&o[d.a].op!=='c')o[d.a]={...o[d.a],op:'c'};
+ const A2=o[d.a],rest=[];if(!B.closed)for(const[x,y,k]of[[0,s,1],[e,n-1,0]]){if(y-x<T)continue;let q=re({...B,id:nid++},LB.slice(x,y+1));const at=q.pl[k?q.pl.length-1:0],z=[A2.pl[0],A2.pl[A2.pl.length-1]].filter(v=>Math.hypot(...sub(v,at))<d.mean*2+T).sort((a,b)=>Math.hypot(...sub(a,at))-Math.hypot(...sub(b,at)))[0]||ptAt(A2.pl,at).z;rest.push(moveEnd(q,k,z))}
+ o[d.b]=null;const f=o.filter(Boolean).concat(rest);f.lw=ps.lw;f.X=ps.X;const h=heal(ps,f,d.mean*2+LW()*2);h.lw=ps.lw;h.X=ps.X;return h}
+/* ---------- joining lines that look like they should meet ---------- */
+/* From each loose end, walk outward along the darkest route (even pencil too faint to trace), see which line it reaches,
+   and weigh three things: is there faint pencil in between, do the lines aim at each other, does it close a shape. */
+function reachOut(ps,e,own,cw,ch,Rm,lo){const p=ps[e.i],n=p.pl.length,k=e.k,sx=e.q[0]/2|0,sy=e.q[1]/2|0,R=Math.ceil(Rm/2),W=2*R+1,dist=new Float32Array(W*W).fill(1e9),from=new Int32Array(W*W).fill(-1),ink=(x,y)=>nz.D[Math.min(rh-1,y*2)*rw+Math.min(rw-1,x*2)]/lo,H=[],put=(c,i)=>{let j=H.length;H.push([c,i]);while(j){const q=(j-1)>>1;if(H[q][0]<=c)break;H[j]=H[q];j=q}H[j]=[c,i]},pop=()=>{const t=H[0],l=H.pop();if(H.length){let j=0;for(;;){let q=2*j+1;if(q>=H.length)break;if(q+1<H.length&&H[q+1][0]<H[q][0])q++;if(H[q][0]>=l[0])break;H[j]=H[q];j=q}H[j]=l}return t};
+ const o=R*W+R;dist[o]=0;put(0,o);const got=new Map(),near=q=>Math.hypot(q[0]-e.q[0],q[1]-e.q[1]);let pops=0;const L=dense(p.pl),tailLen=Math.max(LW()*5,20),ownFar=new Set();for(let i=0;i<L.length;i+=2){const a=k?L.length-1-i:i;if(a>tailLen)ownFar.add((L[i][1]/2|0)*cw+(L[i][0]/2|0))}
+ while(H.length&&got.size<4){const[c,i]=pop();if(c>dist[i])continue;if(++pops>26000)break;const x=i%W,y=i/W|0,X=sx+x-R,Y=sy+y-R,cell=Y*cw+X,t=own[cell];if(t&&(t-1!==e.i||ownFar.has(cell))&&(x-R)**2+(y-R)**2>2){if(!got.has(t-1)){const pts=[];let j=i;while(j>=0){pts.push([(sx+j%W-R)*2+1,(sy+(j/W|0)-R)*2+1]);j=from[j]}got.set(t-1,pts.reverse())}continue}
+  for(let a=-1;a<2;a++)for(let b=-1;b<2;b++){if(!a&&!b)continue;const u=x+a,v=y+b,gx=X+a,gy=Y+b;if(u<0||v<0||u>=W||v>=W||gx<0||gy<0||gx>=cw||gy>=ch||(u-R)**2+(v-R)**2>R*R)continue;const m=v*W+u,d=c+Math.hypot(a,b)/(.22+Math.min(1.3,Math.max(0,ink(gx,gy))));if(d<dist[m]){dist[m]=d;from[m]=i;put(d,m)}}}
+ return got}
+function smartJoin(ps){const lw=LW(),lo=ps.lo||.02,Rm=Math.min(210,Math.max(lw*15,Math.max(rw,rh)*.05)),cw=rw+1>>1,ch=rh+1>>1,own=new Uint16Array(cw*ch),E=endsOf(ps).filter(e=>ps[e.i].op!=='x').slice(0,420),key=new Map(E.map(e=>[e.i+'_'+e.k,e]));
+ ps.forEach((p,i)=>{if(p.op==='x'||p.fill)return;for(const q of dense(p.pl)){const x=q[0]/2|0,y=q[1]/2|0;if(x>=0&&y>=0&&x<cw&&y<ch)own[y*cw+x]=i+1}});
+ const out=e=>{const L=ps[e.i].pl,n=L.length;let a=e.k?n-1:0,l=0,j=a;while(l<Math.max(12,lw*2.2)&&(e.k?j>0:j<n-1)){const q=j+(e.k?-1:1);l+=Math.hypot(...sub(L[q],L[j]));j=q}return unit(sub(e.q,L[j]))};
+ const C=[];for(const e of E){const p=ps[e.i],u=out(e),tick=p.len<lw*11&&E.filter(x=>x.i===e.i).length>1;
+  const outline=p.op==='c'&&p.len>lw*16,routes=[...reachOut(ps,e,own,cw,ch,Rm,lo)];
+  /* where is this line heading? carry it on, allowing a little curve either way */
+  {let best=null;for(const t of[0,-.14,.14,-.3,.3]){const r=[u[0]*Math.cos(t)-u[1]*Math.sin(t),u[0]*Math.sin(t)+u[1]*Math.cos(t)];ps.forEach((q,j)=>{if(q.op==='x'||q.fill||!inBox(q,e.q,Rm))return;const L=q.pl,m=L.length;for(let i=1;i<m;i++){if(j===e.i&&(e.k?i>m*.6:i<m*.4))continue;const a=L[i-1],v=sub(L[i],a),c=r[0]*v[1]-r[1]*v[0];if(!c)continue;const w=sub(a,e.q),g=(w[0]*v[1]-w[1]*v[0])/c,f=(w[0]*r[1]-w[1]*r[0])/c;if(g>1&&g<Rm&&f>=0&&f<=1){const cost=g*(1+Math.abs(t)*1.6);if(!best||cost<best.cost)best={cost,j,z:add(e.q,r,g)}}}})}
+   if(best)routes.push([best.j,dense([e.q,best.z])])}
+  /* two lines that would meet at a corner if each carried on */
+  for(const x of E){if(x===e||x.i===e.i&&(x.k===e.k||p.len<lw*20))continue;const d=Math.hypot(...sub(x.q,e.q));if(d<1.5||d>lw*11)continue;const y=ps[x.i],w=out(x),c=u[0]*w[1]-u[1]*w[0];if(Math.abs(c)<.3||x.i!==e.i&&y.len<lw*11)continue;const q=sub(x.q,e.q),g1=(q[0]*w[1]-q[1]*w[0])/c,g2=(q[0]*u[1]-q[1]*u[0])/c,mx=d*1.05+lw;if(g1<-lw*1.5||g2<-lw*1.5||g1>mx||g2>mx||g1<lw&&g2<lw&&d>lw*3)continue;
+   const X=add(e.q,u,Math.max(0,g1)),z=x.q,cross=ps.some((t,j)=>j!==e.i&&j!==x.i&&t.op!=='x'&&!t.fill&&inBox(t,X,2)&&ptAt(t.pl,X).d<1.5),score=.95+(x.i===e.i?.35:0)+(outline||y.op==='c'&&y.len>lw*16?.4:0)-1.15*d/Rm-(tick?.9:0);if(!cross&&score>.78)C.push({e,f:x,j:x.i,z,g:dense([e.q,X,z]),d,score,faint:0,corner:X})}
+  for(const[j,g]of routes){const hit=g[g.length-1];let f=null,b=lw*2.2;for(const k of[0,1]){const x=key.get(j+'_'+k);if(!x||x===e)continue;const d=Math.hypot(...sub(x.q,hit));if(d<b){b=d;f=x}}
+   const z=f?f.q:ptAt(ps[j].pl,hit).z,d=Math.hypot(...sub(z,e.q));if(d<1)continue;const v=unit(sub(z,e.q)),a1=dot(u,v),a2=f?-dot(out(f),v):0;
+   let sk=0,n=0;const cut=Math.min(3,g.length/4|0);for(let i=cut;i<g.length-cut;i++){sk+=Math.min(1,Math.max(0,nz.D[Math.min(rh-1,g[i][1]|0)*rw+Math.min(rw-1,g[i][0]|0)]/lo)/.85);n++}const seen=n?sk/n:0,wind=len(g)/Math.max(d,1);
+   const faint=Math.max(0,(seen-.5)/.5),self=j===e.i&&p.len>d*5,score=faint*1.5*(wind<1.5?1:.4)+.75*a1+(f?.6*a2+.15:.05)+(self?.35:0)+(outline?.4:0)-1.15*d/Rm-(tick?.9:0);
+   const ok=score>.78&&a1>-.1&&(faint>.45||(f?a1>.6&&a2>.45:a1>.8&&d<lw*(outline?14:5)));if(ok)C.push({e,f,j,z,g,d,score,faint,v})}}
+ C.sort((a,b)=>b.score-a.score);const used=new Set();let cur=ps;const segs=[];for(const c of C){const a=c.e.i+'_'+c.e.k,b=c.f&&c.f.i+'_'+c.f.k;if(used.has(a)||b&&used.has(b))continue;
+  if(segs.some(s=>s.some(q=>c.g.length>6&&c.g.slice(3,-3).some(z=>Math.hypot(q[0]-z[0],q[1]-z[1])<2.5))))continue;used.add(a);if(b)used.add(b);
+  const p=cur[c.e.i],n0=p.pl.length,e={...c.e,q:p.pl[c.e.k?n0-1:0]};
+  if(c.corner){const o=cur.slice(),ln=(a,b)=>[a,add(a,sub(b,a),1/3),add(a,sub(b,a),2/3),b],P=[e.q,c.corner,c.z].filter((q,i,a)=>!i||Math.hypot(...sub(q,a[i-1]))>.3),fw=P.slice(1).map((q,i)=>ln(P[i],q)),bw=fw.map(b=>[...b].reverse()).reverse(),mid=dense(P).slice(1);o[c.e.i]={...p,bb:null,len:p.len+len(P),b:c.e.k?[...p.b,...fw]:[...bw,...p.b],pl:c.e.k?[...p.pl,...mid]:[...mid.reverse(),...p.pl],closed:c.f.i===c.e.i||p.closed};cur=o}
+  else if(c.faint>.45&&c.d>lw*2){/* follow the faint pencil itself */const mid=blur(dense([e.q,...c.g.slice(2,-2),c.z]),Math.min(7,c.d/6),false),q=curve({p:mid,closed:false},.8,lw),o=cur.slice(),rev=q.b.map(b=>[...b].reverse()).reverse(),self=c.f&&c.f.i===c.e.i;
+   q.b[0][0]=e.q;q.b[q.b.length-1][3]=c.z;const fw=q.b,bw=fw.map(b=>[...b].reverse()).reverse();o[c.e.i]={...p,bb:null,len:p.len+q.len,b:c.e.k?[...p.b,...fw]:[...bw,...p.b],pl:c.e.k?[...p.pl,...q.pl.slice(1,-1),c.z]:[c.z,...q.pl.slice(1,-1).reverse(),...p.pl],closed:self||p.closed};cur=o}
+  else{const w=c.f?out(c.f):null;cur=join(cur,e,c.z,w);cur[c.e.i]={...cur[c.e.i],own:p.own}}
+  segs.push(c.g)}
+ cur=cur===ps?ps:cur;cur.lw=ps.lw;cur.X=ps.X;cur.lo=ps.lo;cur.joins=segs;return cur}
+/* A cut has to free a real piece: outside on one side of the line, solid piece on the other. */
+function classify(ps){if($('mode').value!=='line')return ps;const w=rw,h=rh,lw=LW(),c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.lineWidth=2.6;x.lineCap=x.lineJoin='round';
+ ps.forEach(p=>{if(p.op==='x')return;x.beginPath();p.pl.forEach(q=>x.lineTo(q[0],q[1]));if(p.closed)x.closePath();x.stroke()});const R=$('smart').checked?lw*2.5:Math.max(w,h)*.028;for(const e of endsOf(ps)){const m=meet(ps,e.i,e.k,R);if(m.i>=0){x.beginPath();x.moveTo(...e.q);x.lineTo(...m.z);x.stroke()}}
+ const d=x.getImageData(0,0,w,h).data,n=w*h,O=new Uint8Array(n),st=[],put=i=>{if(!O[i]&&d[i*4+3]<70){O[i]=1;st.push(i)}};for(let i=0;i<w;i++){put(i);put(n-1-i)}for(let y=0;y<h;y++){put(y*w);put(y*w+w-1)}while(st.length){const p=st.pop(),X=p%w;if(X)put(p-1);if(X<w-1)put(p+1);if(p>=w)put(p-w);if(p<n-w)put(p+w)}
+ const D=edt(O,w,h),deep=new Uint8Array(n),th=Math.max(5,lw*.9);for(let y=1;y<h-1;y++)for(let X=1;X<w-1;X++)if(D[y*w+X]>th)deep[y*w+X]=1;const{L,area}=label(deep,w,h),big=(lw*5)**2,at=(X,y)=>{X|=0;y|=0;if(X<0||y<0||X>=w||y>=h)return 1;const i=y*w+X;return O[i]?1:deep[i]&&area[L[i]]>big?2:0};
+ return Object.assign(ps.map(p=>{if(p.op==='x'||p.set)return p;let hit=0,m=0;if(!p.fill){const P=dense(p.pl),N=P.length,s=Math.max(1,N>>6);for(let i=0;i<N;i+=s){const a=P[p.closed?(i-3+N)%N:Math.max(0,i-3)],b=P[p.closed?(i+3)%N:Math.min(N-1,i+3)],u=unit(sub(b,a)),q=P[i],side=g=>{let o=0,v=0;for(const k of[3.5,th+2,th*2+3]){const z=at(q[0]-u[1]*k*g,q[1]+u[0]*k*g);if(z===1)o=1;if(z===2){v=1;if(!o)break}if(o)break}return o?1:v?2:0};m++;if(side(1)+side(-1)===3)hit++}}
+  const q={...p,outer:hit>m*.5,dangle:false};q.auto=auto(q);q.op=q.auto;return q}),{lw:ps.lw,X:ps.X,lo:ps.lo,joins:ps.joins})}
+/* ---------- questions ---------- */
+const skipped=(t,q)=>skip.some(s=>s.t===t&&Math.hypot(s.q[0]-q[0],s.q[1]-q[1])<14);
+function join(ps,e,z,dir){const p=ps[e.i],n=p.pl.length,k=e.k,q=e.q,u=unit(sub(q,p.pl[k?Math.max(0,n-9):Math.min(n-1,8)])),d=Math.hypot(...sub(z,q)),c=[q,add(q,u,d/3),dir?add(z,dir,d/3):add(z,sub(q,z),1/3),z];const own=Math.hypot(...sub(z,p.pl[k?0:n-1]))<.01,s=[];for(let t=1;t<=8;t++)s.push(bez(c,t/8));
+ const o=ps.slice(),r=[c[3],c[2],c[1],c[0]];o[e.i]={...p,own:true,bb:null,len:p.len+d,b:k?[...p.b,c]:[r,...p.b],pl:k?[...p.pl,...s]:[...s.reverse(),...p.pl],closed:own?true:p.closed};o.lw=ps.lw;o.X=ps.X;return o}
+function trimTo(ps,e,at){const p=ps[e.i],o=ps.slice();o[e.i]=at?{...re(p,dense(p.pl).slice(...(e.k?[0,at+1]:[at]))),own:true}:null;if(at){const pl=dense(p.pl)[at];let b=null;ps.forEach((t,j)=>{if(j===e.i||t.op==='x'||t.fill||!inBox(t,pl,4))return;const m=ptAt(t.pl,pl);if(!b||m.d<b.d)b=m});o[e.i]=moveEnd(o[e.i],e.k,b?b.z:pl);o[e.i].own=true}const f=o.filter(Boolean);f.lw=ps.lw;f.X=ps.X;return f}
+function questions(){if(paths.qs)return paths.qs;const Q=[],lw=LW(),ps=paths,reach=Math.max(lw*7,Math.max(rw,rh)*.028);if($('mode').value==='line'){
+ for(const d of doubles(ps,Math.min(lw*3.4,rw*.02))){const B=dense(ps[d.b].pl),q=B[(d.s+d.e)>>1];if(!q||skipped('dbl',q))continue;Q.push({t:'dbl',q,r:Math.max(70,Math.min(260,d.L*.6)),h:'Is this one line or two?',o:[['One line, down the middle',()=>merge(ps,d,'mid')],['Keep one of them',()=>merge(ps,d,'a')],['Keep the other',()=>merge(ps,d,'b')],['Two separate lines',null]]})}
+ const done=new Set();for(const e of endsOf(ps)){if(done.has(e)||skipped('gap',e.q))continue;const p=ps[e.i],n=p.pl.length,k=e.k,u=unit(sub(e.q,p.pl[k?Math.max(0,n-9):Math.min(n-1,8)])),loose=endsOf(ps).filter(x=>x.i===e.i).length>1&&p.len<lw*30,R=loose?lw*3:reach,o=[];
+  /* a short tail poking past a crossing */
+  const DP=dense(p.pl),dn=DP.length;let back=-1,run=0;for(let s=1;s<dn&&run<lw*9;s++){const i=k?dn-1-s:s,a=DP[i],b=DP[k?i+1:i-1];run+=Math.hypot(...sub(a,b));if(run>lw*.8&&ps.some((t,j)=>j!==e.i&&t.op!=='x'&&!t.fill&&inBox(t,a,3)&&ptAt(t.pl,a).d<1.2)){back=i;break}}
+  if(back>=0)o.push([back<4||back>dn-5?'Remove this bit':'Trim the tail off',()=>trimTo(ps,e,back<4||back>dn-5?0:back)]);
+  const others=endsOf(ps).filter(x=>x!==e&&(x.i!==e.i||p.len>lw*8)).map(x=>({x,d:Math.hypot(...sub(x.q,e.q))})).filter(x=>x.d<R).sort((a,b)=>a.d-b.d).slice(0,2);
+  for(const{x,d}of others){const t=ps[x.i],m=t.pl.length,w=unit(sub(x.q,t.pl[x.k?Math.max(0,m-9):Math.min(m-1,8)]));const dv=unit(sub(x.q,e.q));if(d>lw*1.5&&(dot(u,dv)<.35||dot(w,dv)>-.35))continue;o.push([o.some(z=>z[0]==='Join these ends')?'Join to the other end':'Join these ends',()=>join(ps,e,x.q,w)]);done.add(x)}
+  let best=null;ps.forEach((t,j)=>{if(t.op==='x'||t.fill||!inBox(t,e.q,R))return;const L=t.pl;for(let i=1;i<L.length;i++){if(j===e.i&&(k?i>n*.6:i<n*.4))continue;const a=L[i-1],v=sub(L[i],a),c=u[0]*v[1]-u[1]*v[0];if(!c)continue;const w=sub(a,e.q),g=(w[0]*v[1]-w[1]*v[0])/c,f=(w[0]*u[1]-w[1]*u[0])/c;if(g>1&&g<R&&f>=0&&f<=1&&(!best||g<best.g))best={g,z:add(a,v,f)}}});
+  if(best)o.push(['Run it on to the next line',()=>join(ps,e,best.z)]);
+  const m=meet(ps,e.i,k,R);if(m.i>=0&&m.i!==e.i&&dot(u,unit(sub(m.z,e.q)))>-.2&&(!best||Math.hypot(...sub(best.z,m.z))>lw*1.5)&&!others.some(x=>Math.hypot(...sub(x.x.q,m.z))<lw*2)&&m.d>2)o.push(['Join to the nearest line',()=>join(ps,e,m.z)]);
+  if(o.length>1&&o[1][0]==='Join these ends')o.unshift(o.splice(1,1)[0]);if(o.length)Q.push({t:'gap',cut:p.op==='c',size:Math.min(p.len,900),q:e.q,r:Math.max(60,reach*1.4),h:back>=0&&o.length===1?'Should this bit be here?':'Where does this line end?',o:o.slice(0,4).concat([['Leave it as drawn',null]])})}
+ for(const f of faint){const q=f.pl[f.pl.length>>1];if(skipped('faint',q)||ps.some(p=>p.id===f.id))continue;Q.push({t:'faint',q,ghost:f,r:Math.max(70,f.len*.6),h:'Is this faint mark a line?',o:[['Yes, cut it',()=>Object.assign(ps.concat([{...f,op:'c',own:true,set:true}]),{lw:ps.lw,X:ps.X})],['Yes, etch it',()=>Object.assign(ps.concat([{...f,op:'s',own:true,set:true}]),{lw:ps.lw,X:ps.X})],['No, ignore it',null]]})}}
+ if($('preset').value==='auto'){let n=0;ps.map((p,i)=>[p,i]).filter(([p])=>p.closed&&!p.outer&&p.op===p.auto&&p.op!=='c'&&!p.fill&&p.area>LW()**2*20).sort((a,b)=>b[0].area-a[0].area).forEach(([p,i])=>{const b=box4(p),q=[(b[0]+b[2])/2,(b[1]+b[3])/2];if(n>5||skipped('job',q))return;n++;const mk=v=>()=>{const o=ps.slice();o[i]={...p,op:v,own:true,set:true};o.lw=ps.lw;o.X=ps.X;return o};Q.push({t:'job',q,r:Math.max(60,(b[2]-b[0])*.8,(b[3]-b[1])*.9),h:'Cut this shape out, or etch it?',o:[['Cut a hole here',mk('c')],['Just etch it',null]]})})}
+ for(const q of Q)q.w=(q.t==='gap'?2+(q.cut?3:0):q.t==='job'?3:q.t==='dbl'?1.5:1)*Math.sqrt(q.size||q.r);Q.sort((a,b)=>b.w-a.w);return paths.qs=Q}
+let look=null;
+const thumb=(ps,q,extra='')=>{const W=q.r*2,H=W/1.25,x=q.q[0]-W/2,y=q.q[1]-H/2;return`<svg viewBox="${x} ${y} ${W} ${H}" aria-hidden="true"><use href="#pic" opacity=".5"/><path fill="#000" fill-rule="evenodd" d="${ps.map(p=>p.op==='e'?dstr(p,z=>z):'').join('')}"/>${ps.map(p=>{const b=box4(p);if(p.op==='x'||p.op==='e'||b[0]>x+W||b[2]<x||b[1]>y+H||b[3]<y)return'';return`<path d="${dstr(p,z=>z)}" fill="none" stroke="${COL[p.op]}" stroke-width="${W/55}" stroke-linecap="round"/>`}).join('')}${extra}</svg>`};
+let cur=[],qDone=0,qSkip=false;
+let qMax=0;function openQ(){if(!questions().length)return;qMax=Math.min(8,questions().length);goal('Answer the questions so I get the lines right.');qDone=0;$('qd').showModal();ask()}
+$('qb').onclick=openQ;
+function ask(){const Q=questions(),A=$('ask'),n=Q.length;look=Q[0]||null;$('qb').hidden=!n;$('qb').innerHTML=`<b>${Math.min(n,8)}</b>${qDone?'More questions':'Question'+(n===1?'':'s')}`;if(!$('qd').open)return;
+ if(!n||qDone>=qMax){$('qd').close();if(n)qSkip=true;look=null;toast(n?'Thank you. Those were the ones that matter most.':'Thank you. That was the last question.');return}
+ const q=Q[0];cur=[];const btn=q.o.map(([l,f])=>{const r=f?f():null;if(f&&!r)return'';cur.push({l,r});return`<button data-n="${cur.length-1}">${thumb(r||paths,q)}${l}</button>`}).join('');
+ const R=Math.max(rw,rh)*.07;A.innerHTML=`<div class="qh"><div><p>Question ${qDone+1} of ${Math.max(qDone+1,Math.min(qMax,qDone+n))}</p><h2 id="qt" tabindex="-1">${q.h}</h2><p>The yellow circle shows where it is.</p></div><svg class="map" viewBox="0 0 ${rw} ${rh}" role="img" aria-label="Where this is in your sketch"><use href="#pic"/><circle class="pulse" cx="${q.q[0]}" cy="${q.q[1]}" r="${R}" fill="#ffc62b" fill-opacity=".45" stroke="#1b1917" stroke-width="${R/6}"/></svg></div><p class="why">${WHY[q.t]} <b>Tap the picture that looks right.</b></p><div id="opts">${btn}</div><div class="acts"><button data-a="me">Fix it by hand</button><button data-a="all">Skip the rest</button></div>`;$('qd').scrollTop=0;$('qt').focus({preventScroll:true})}
+$('qd').addEventListener('close',()=>{tellTool();hints(3,900)});
+$('ask').onclick=e=>{const b=e.target.closest('button');if(!b||!look)return;const q=look;if(b.dataset.a==='all'){qSkip=true;$('qd').close();toast('Skipped. The Questions button brings them back.');return}
+ skip.push({t:q.t,q:q.q});qDone++;if(b.dataset.a==='me'){seen.s3||(seen.s3=2);$('qd').close();pick('m');zoom=Math.min(8,Math.max(2,rw/(q.r*3)));paths.qs=null;draw();center(q.q);$('view').scrollIntoView({block:'center'});toast('Drag the line to where it belongs.');return}
+ const c=cur[+b.dataset.n];if(c.r){if(q.t!=='job'&&q.t!=='faint'&&$('preset').value==='auto'){const J=paths.joins;c.r=classify(c.r);c.r.joins=J}set(c.r)}else{paths.qs=null;draw()}};
+/* ---------- picture of the result ---------- */
+const bounds=()=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;paths.forEach(p=>{if(p.op==='x')return;const q=box4(p);a=Math.min(a,q[0]);b=Math.min(b,q[1]);c=Math.max(c,q[2]);d=Math.max(d,q[3])});return c<a?null:[a,b,Math.max(1,c-a),Math.max(1,d-b)]};
+const U=()=>$('unit').value==='in'?IN:1,num=v=>+v.toFixed(3),fmt=v=>+(v/U()).toFixed($('unit').value==='in'?2:1);
+const dstr=(p,f)=>{const s=q=>{const r=f(q);return num(r[0])+' '+num(r[1])};return'M'+s(p.b[0][0])+p.b.map(b=>'C'+s(b[1])+' '+s(b[2])+' '+s(b[3])).join('')+(p.closed?'Z':'')};
+let px=1;const I=q=>q,lineEl=p=>`<path d="${dstr(p,I)}" fill="none" stroke="${COL[p.op]}" stroke-width="${2.2*px}" stroke-linecap="round" stroke-linejoin="round"/>`;
+function paint(ps,extra=''){const m=$('border').checked&&box?(+$('margin').value||0)*U()/scale:0;$('lines').innerHTML=`<path fill="#000" fill-rule="evenodd" d="${ps.map(p=>p.op==='e'?dstr(p,I):'').join('')}"/>`+ps.map(p=>p.op==='x'||p.op==='e'?'':lineEl(p)).join('')+($('border').checked&&box?`<rect x="${box[0]-m}" y="${box[1]-m}" width="${box[2]+2*m}" height="${box[3]+2*m}" fill="none" stroke="#f00" stroke-width="${2.2*px}"/>`:'')+extra}
+function draw(quick){box=bounds();if(box&&keepW){scale=keepW/box[2];keepW=0}const s=$('out'),v=$('view');const VW=v.clientWidth||vw||700,VH=Math.max(260,Math.min(innerHeight*.62,640,VW*rh/rw+4));v.style.height=VH+'px';const k=Math.min(VW/rw,(VH-4)/rh)*zoom;s.setAttribute('viewBox',`0 0 ${rw} ${rh}`);s.style.width=rw*k+'px';s.style.height=rh*k+'px';px=1/k;
+ if(s.dataset.u!==rect.id){s.dataset.u=rect.id=rect.id||String(Math.random());s.innerHTML=`<defs><image id="pic" href="${rect.url}" width="${rw}" height="${rh}"/></defs><use id="back" href="#pic" opacity=".35"/><g id="lines"></g><g id="marks" pointer-events="none"></g>`}
+ $('back').style.display=$('under').checked?'':'none';paint(paths);
+ if(quick!==true)ask();marks();
+ const c={c:0,s:0,e:0,x:0};let L=0,E=0;paths.forEach(p=>{c[p.op]++;if(p.op==='c')L+=p.len*scale;if(p.op==='s')E+=p.len*scale});if($('border').checked&&box)L+=2*(box[2]+box[3]+4*(+$('margin').value||0)*U()/scale)*scale;
+ $('stat').textContent=box?`About ${fmt(L)} ${$('unit').value==='in'?'inches':'mm'} of cutting and ${fmt(E)} ${$('unit').value==='in'?'inches':'mm'} of etching.`:'No lines were found. Go back and choose a clearer photo.';
+ if(box){if(document.activeElement!==$('w'))$('w').value=fmt(box[2]*scale);if(document.activeElement!==$('h'))$('h').value=fmt(box[3]*scale)}
+ $('undo').disabled=!hist.length;$('save').disabled=$('copy').disabled=!box;plan();store.later()}
+function preview(){if(!box){$('prev').innerHTML='';return}const m=Math.max(box[2],box[3])*.04+($('border').checked?(+$('margin').value||0)*U()/scale:0);$('prev').innerHTML=`<svg viewBox="${box[0]-m} ${box[1]-m} ${box[2]+2*m} ${box[3]+2*m}" role="img" aria-label="The finished laser file">${$('lines').innerHTML.replace(/stroke-width="[^"]+"/g,'stroke-width="3" vector-effect="non-scaling-stroke"')}</svg>`}
+function joined(){const n=(paths.joins||[]).length;$('jn').hidden=!n;$('jn').firstChild.textContent=n===1?'I connected one gap that looked like it should meet.':`I connected ${n} gaps that looked like they should meet.`}
+$('js').onclick=()=>{zoom=1;draw(true);document.querySelectorAll('.jf').forEach(e=>e.remove());for(const g of paths.joins||[]){const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d','M'+g.map(q=>q.join(' ')).join('L'));e.setAttribute('class','jf');e.setAttribute('stroke-width',22*px);$('out').prepend(e);$('lines').before(e);setTimeout(()=>e.remove(),3300)}$('view').scrollIntoView({block:'center'});toast('The yellow spots are the gaps I connected.')};
+function flash(p){const e=document.createElementNS('http://www.w3.org/2000/svg','path');e.setAttribute('d',dstr(p,z=>z));e.setAttribute('class','flash');e.setAttribute('stroke-width',13*px);$('out').append(e);setTimeout(()=>e.remove(),750)}
+const center=q=>{const v=$('view'),s=$('out').getBoundingClientRect(),o=v.getBoundingClientRect(),k=s.width/rw;v.scrollLeft+=s.left-o.left+q[0]*k-v.clientWidth/2;v.scrollTop+=s.top-o.top+q[1]*k-v.clientHeight/2};
+/* ---------- tools ---------- */
+const HELP={t:'Tap a line to switch it between cut and etch.',m:'Press on a line, slide it to where it belongs, and let go.',d:'Press, slide to draw the missing line, and let go.',x:'Tap a line to erase it. Undo brings it back.',k:'Tap the spot where the line should be split in two.'},FG='<path d="M0 0l5 14 3-5 6-2z" fill="#1b1917" stroke="#fff" stroke-width="1.2"/>',LN='fill="none" stroke-width="5" stroke-linecap="round"',DEMO={
+t:`<path class="a1" d="M12 34q42-26 84 0" ${LN} stroke="#e00000"/><path class="a2" d="M12 34q42-26 84 0" ${LN} stroke="#00f"/><g transform="translate(56 26)"><g class="fg">${FG}</g></g>`,
+m:`<path d="M12 48h84" ${LN} stroke="#ddd8d0"/><g class="mg"><path d="M12 28h84" ${LN} stroke="#e00000"/><g transform="translate(54 30)">${FG}</g></g>`,
+d:`<path class="dg" d="M14 34h80" ${LN} stroke="#e00000"/><g transform="translate(94 36)"><g class="dh">${FG}</g></g>`,
+x:`<path class="a1" d="M12 26h84" ${LN} stroke="#e00000"/><path d="M12 48h84" ${LN} stroke="#e00000"/><g transform="translate(56 28)"><g class="fg">${FG}</g></g>`,
+k:`<path class="a1" d="M12 32h84" ${LN} stroke="#e00000"/><path class="a2" d="M12 32h36M62 32h34" ${LN} stroke="#e00000"/><g transform="translate(55 34)"><g class="fg">${FG}</g></g>`};
+const tellTool=()=>{if(at1===3)goal(HELP[tool]+' Press Next when it all looks right.')};
+function pick(t){tool=t;for(const x of $('tools').children)x.setAttribute('aria-pressed',x.dataset.t===t);$('help').innerHTML=`<svg viewBox="0 0 108 66" aria-hidden="true">${DEMO[t]}</svg><span>${HELP[t]}</span>`;tellTool();$('out').style.touchAction=t==='m'||t==='d'?'none':'';$('out').style.cursor=t==='m'?'grab':t==='d'?'crosshair':'pointer'}
+$('tools').onclick=e=>{const b=e.target.closest('button');if(b)pick(b.dataset.t)};pick('t');
+const at=e=>{const b=$('out').getBoundingClientRect(),k=rw/b.width;return[(e.clientX-b.left)*k,(e.clientY-b.top)*k]};
+$('out').addEventListener('click',e=>{if(tool==='m'||tool==='d')return;const q=at(e),n=nearest(paths,q,26*px);if(n.i<0){toast('No line there. Tap right on a line.');return}const p=paths[n.i],o=paths.slice();
+ if(tool==='k'){const D=p.pl,i=Math.floor(n.at)+1,A=[...D.slice(0,i),n.z],B=[n.z,...D.slice(i)];if(p.closed){o[n.i]={...re({...p,closed:false},dense([...B,...A])),own:true}}else{if(len(A)<3||len(B)<3)return;const f=(L,id)=>{const r=re({...p,id},dense(L));r.own=true;return r};o.splice(n.i,1,f(A,p.id),f(B,nid++))}set(o);pick('t');toast('Split in two. Tap a half to switch it.',{undo:1});return}
+ const v=tool==='x'?'x':p.op==='c'?(p.fill?'e':'s'):'c';o[n.i]={...p,op:v,own:true,set:true};set(o);flash(p);toast(v==='x'?'Line erased.':v==='c'?'Now a cut line, shown in red.':v==='e'?'Now etched, shown in black.':'Now an etch line, shown in blue.',{undo:1})});
+let mv=null;$('out').addEventListener('pointerdown',e=>{if(tool!=='m'&&tool!=='d'||e.button)return;const q=at(e);$('out').setPointerCapture(e.pointerId);
+ if(tool==='d'){const n=snap(q,-1);mv={d:1,p:[n||q]};return}
+ const n=nearest(paths,q,30*px);if(n.i<0){mv={pan:[e.clientX,e.clientY]};return}const p=paths[n.i],D=dense(p.pl),m=D.length;let g=0,b=1e9;D.forEach((z,i)=>{const d=Math.hypot(z[0]-q[0],z[1]-q[1]);if(d<b){b=d;g=i}});if(!p.closed){if(g<12*px)g=0;if(m-1-g<12*px)g=m-1}
+ const R=Math.max(12,70*px),tie=[];paths.forEach((t,j)=>{if(j===n.i||t.closed||t.op==='x'||t.fill)return;for(const k of[0,1]){const z=t.pl[k?t.pl.length-1:0];if(!inBox(p,z,2))continue;const h=ptAt(D,z);if(h.d<1.7)tie.push([j,k,z,h.at])}});
+ mv={i:n.i,D,g,R,q,tie,end:!p.closed&&(g===0||g===m-1),now:null}});
+const snap=(q,not)=>{let b=14*px,z=null;paths.forEach((p,i)=>{if(p.op==='x'||i===not||p.fill)return;if(!inBox(p,q,b))return;const n=ptAt(p.pl,q);for(const v of p.closed?[]:[p.pl[0],p.pl[p.pl.length-1]]){const d=Math.hypot(...sub(v,q));if(d<14*px){b=0;z=v;return}}if(n.d<b){b=n.d;z=n.z}});return z};
+$('out').addEventListener('pointermove',e=>{if(!mv)return;if(mv.pan){const v=$('view');v.scrollLeft-=e.clientX-mv.pan[0];v.scrollTop-=e.clientY-mv.pan[1];mv.pan=[e.clientX,e.clientY];return}const q=at(e);
+ if(mv.d){const l=mv.p[mv.p.length-1];if(Math.hypot(...sub(q,l))>2*px)mv.p.push(q);paint(paths,`<path d="M${mv.p.map(z=>z.join(' ')).join('L')}" fill="none" stroke="#f00" stroke-width="${2.5*px}"/>`);return}
+ const{D,g,R,i}=mv,m=D.length,p=paths[i];let d=sub(q,mv.q);if(!mv.now&&Math.hypot(...d)<3*px)return;if(mv.end){const z=snap(add(D[g],d),i);if(z)d=sub(z,D[g])}
+ const f=j=>{let a=Math.abs(j-g);if(p.closed)a=Math.min(a,m-a);return a<R?(1+Math.cos(Math.PI*a/R))/2:0};mv.now=D.map((z,j)=>{const t=f(j);return t?add(z,d,t):z});mv.ties=mv.tie.map(([j,k,z,h])=>[j,k,add(z,d,f(h))]);
+ paint(paths.map((t,j)=>j===i?{...t,op:'x'}:t),`<path d="M${mv.now.map(z=>num(z[0])+' '+num(z[1])).join('L')}${p.closed?'Z':''}" fill="none" stroke="${COL[p.op]||'#f00'}" stroke-width="${3*px}"/>`)});
+for(const n of['pointerup','pointercancel'])$('out').addEventListener(n,()=>{const s=mv;mv=null;if(!s||s.pan)return;if(n==='pointercancel'){draw();return}
+ if(s.d){if(len(s.p)<6*px){draw();return}const z=snap(s.p[s.p.length-1],-1);if(z)s.p.push(z);const p=mkPath(dense(s.p),'c');p.pl[0]=p.b[0][0]=s.p[0];if(z){p.pl[p.pl.length-1]=z;p.b[p.b.length-1][3]=z}const o=paths.concat([p]);o.lw=paths.lw;o.X=paths.X;set(o);flash(p);toast('Line added.',{undo:1});return}
+ if(!s.now)return;const o=paths.slice(),p={...re(paths[s.i],s.now,.3),own:true};if(!p.closed){const a=s.now[0],z=s.now[s.now.length-1];p.pl[0]=p.b[0][0]=a;p.pl[p.pl.length-1]=z;p.b[p.b.length-1][3]=z}o[s.i]=p;for(const[j,k,z]of s.ties)o[j]={...moveEnd(o[j],k,ptAt(p.pl,z).z),own:true};set(o);flash(p);toast('Line moved.',{undo:1})});
+$('undo').onclick=()=>{const h=hist.pop();if(h){paths=h;h.qs=null;draw();toast('Undone.')}};
+$('preset').onchange=()=>{const o=paths.map(p=>{const a=auto(p);return{...p,auto:a,op:p.op==='x'?'x':a}});set(o);toast('All the lines are set.',{undo:1})};
+const z=f=>{const v=$('view'),x=(v.scrollLeft+v.clientWidth/2)/v.scrollWidth,y=(v.scrollTop+v.clientHeight/2)/v.scrollHeight;zoom=Math.max(1,Math.min(12,zoom*f));draw(true);v.scrollLeft=x*v.scrollWidth-v.clientWidth/2;v.scrollTop=y*v.scrollHeight-v.clientHeight/2};$('zi').onclick=()=>z(1.6);$('zo').onclick=()=>z(1/1.6);
+for(const i of['pick','smooth','speck','gap','mode','smart'])$(i).addEventListener('change',()=>go(false));
+function cust(){$('cust').hidden=$('paper').value!=='custom'}$('paper').onchange=()=>{cust();dirty=true;store.later()};$('pw').onchange=$('ph').onchange=()=>{dirty=true;store.later()};
+$('w').oninput=()=>{const v=+$('w').value;if(v>0&&box){scale=v*U()/box[2];draw(true);preview()}};$('h').oninput=()=>{const v=+$('h').value;if(v>0&&box){scale=v*U()/box[3];draw(true);preview()}};
+let lastU='in';$('unit').onchange=()=>{const n=$('unit').value;if(n!==lastU){const m=+$('margin').value||0;$('margin').value=n==='mm'?+(m*IN).toFixed(1):+(m/IN).toFixed(3);lastU=n}if(rect)draw(true)};
+for(const i of['under','border','margin'])$(i).addEventListener('input',()=>draw(true));
+$('puz').onchange=()=>{$('woodbox').hidden=!$('puz').checked;key='';draw(true)};
+let vw=0;const ro2=new ResizeObserver(()=>{const c=$('view').clientWidth;if(paths.length&&Math.abs(c-vw)>18){vw=c;draw(true)}});ro2.observe($('view'));
+/* ---------- pre-laser checks ---------- */
+function edt(src,w,h){const n=w*h,o=new Float32Array(n),INF=1e9,M=Math.max(w,h),f=new Float64Array(M),v=new Int32Array(M),zz=new Float64Array(M+1);
+ for(let i=0;i<n;i++)o[i]=src[i]?0:INF;
+ const line=(st,step,len)=>{for(let i=0;i<len;i++)f[i]=o[st+i*step];let k=0;v[0]=0;zz[0]=-INF;zz[1]=INF;for(let q=1;q<len;q++){let s;for(;;){s=((f[q]+q*q)-(f[v[k]]+v[k]*v[k]))/(2*q-2*v[k]);if(s<=zz[k]&&k>0)k--;else break}k++;v[k]=q;zz[k]=s;zz[k+1]=INF}k=0;for(let q=0;q<len;q++){while(zz[k+1]<q)k++;o[st+q*step]=(q-v[k])**2+f[v[k]]}};
+ for(let x=0;x<w;x++)line(x,w,h);for(let y=0;y<h;y++)line(y*w,1,w);for(let i=0;i<n;i++)o[i]=Math.sqrt(o[i]);return o}
+let chk=null,ct;
+function check(){const P=4,w=rw+2*P,h=rh+2*P,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.lineWidth=1.6;x.lineCap='round';x.translate(P,P);
+ paths.forEach((p,i)=>{if(p.op!=='c')return;x.beginPath();p.pl.forEach(q=>x.lineTo(q[0],q[1]));if(p.closed)x.closePath();x.stroke()});
+ const d=x.getImageData(0,0,w,h).data,n=w*h,cut=new Uint8Array(n);let any=0;for(let i=0;i<n;i++)if(d[i*4+3]>70){cut[i]=1;any=1}if(!any)return null;
+ const D=edt(cut,w,h),ppi=IN/scale,min=+$('wood').value*ppi,r=min/2,reg=new Int32Array(n),R=[null],st=[],xy=i=>[i%w-P+.5,(i/w|0)-P+.5];
+ for(let s=0;s<n;s++)if(!cut[s]&&!reg[s]){const id=R.length,o={a:0,e:0,at:s,m:0};R.push(o);reg[s]=id;st.push(s);while(st.length){const p=st.pop(),X=p%w;o.a++;if(D[p]<1.5)o.e++;if(D[p]>o.m){o.m=D[p];o.at=p}
+  for(const q of[X?p-1:-1,X<w-1?p+1:-1,p-w,p+w])if(q>=0&&q<n&&!cut[q]&&!reg[q]){reg[q]=id;st.push(q)}}}
+ const CL=label(cut,w,h),tl={};for(let i=0;i<n;i++)if(cut[i])tl[CL.L[i]]=(tl[CL.L[i]]||0)+1;const main=+Object.keys(tl).sort((a,b)=>tl[b]-tl[a])[0],touch=R.map(()=>new Set());
+ for(let i=w;i<n-w;i++)if(!cut[i])for(const q of[i-1,i+1,i-w,i+w])if(cut[q])touch[reg[i]].add(CL.L[q]);
+ const out=reg[0],pcs=[],small=[],isl=[];for(let i=1;i<R.length;i++)if(i!==out){const o=R[i],A=(o.a+o.e*.9)/ppi/ppi;if(A<.01)continue;pcs.push(A);o.ok=1;if(A<.2)small.push([...xy(o.at),A]);if(!touch[i].has(main)&&![...touch[i]].some(t=>touch[out].has(t)))isl.push([...xy(o.at),A])}
+ pcs.sort((a,b)=>a-b);
+ /* necks: shrink every piece by half the minimum; where it falls apart, the bridge is too thin */
+ const E=new Int32Array(n),ar=[0];for(let s=0;s<n;s++)if(!cut[s]&&!E[s]&&D[s]>=r&&R[reg[s]].ok){const id=ar.length;let a=0;E[s]=id;st.push(s);while(st.length){const p=st.pop();a++;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const q=p+j*w+i;if(!cut[q]&&!E[q]&&D[q]>=r){E[q]=id;st.push(q)}}}ar.push(a)}
+ const G=new Int32Array(n),F=new Int32Array(n);let fr=[];for(let i=0;i<n;i++)if(E[i]&&ar[E[i]]>=r*r*.15){G[i]=E[i];fr.push(i)}
+ const pair=new Map();let step=0;const far=[];while(fr.length){step++;const nx=[];for(const p of fr)for(const q of[p-1,p+1,p-w,p+w]){if(cut[q]||reg[q]!==reg[p])continue;if(!G[q]){G[q]=G[p];F[q]=step;nx.push(q)}else if(G[q]!==G[p]){const k=Math.min(G[p],G[q])+'_'+Math.max(G[p],G[q]),v=pair.get(k);if(!v||D[q]>v[1])pair.set(k,[q,D[q]])}}fr=nx}
+ const thinS=[...pair.values()].map(v=>[...xy(v[0]),2*v[1]/ppi]).filter(v=>v[2]<+$('wood').value*.97);
+ for(let i=0;i<n;i++)if(F[i]>r*4&&D[i]>1&&F[i]>=F[i-1]&&F[i]>=F[i+1]&&F[i]>=F[i-w]&&F[i]>=F[i+w])far.push(i);
+ far.sort((a,b)=>F[b]-F[a]);const tips=[];for(const i of far){const q=xy(i);if(!tips.some(t=>Math.hypot(t[0]-q[0],t[1]-q[1])<min*2.5))tips.push([...q,0])}
+ const X=(paths.X||[]).filter(q=>cut[(q[1]+P|0)*w+(q[0]+P|0)]||D[(q[1]+P|0)*w+(q[0]+P|0)]<3).map(q=>[q[0],q[1],0]);
+ return{pcs,small,isl,thin:thinS.concat(tips),X}}
+
+const KIND=[['open','#e07a00','places where a cut line stops short. That piece may not come loose.','',0],['dbl','#8a2be2','places the laser would cut twice.','',0],['isl','#5a35c8','loose pieces that could drop out.','',1],['thin','#d6007a','thin spots that may snap.','',1],['small','#0a8a8a','very small pieces, easy to lose.','',1],['X','#7a6a00','four-way crossings, which are weaker.','',1]];let pos={};
+const kinds=()=>KIND.filter(k=>!k[4]||$('puz').checked);
+const twice=ps=>ps.tw||(ps.tw=doubles(ps.filter(p=>p.op!=='x'&&p.op!=='e'),Math.max(1.5,.5/scale)).map(d=>{const q=ps.filter(p=>p.op!=='x'&&p.op!=='e')[d.b],D=dense(q.pl);return D[Math.min(D.length-1,(d.s+d.e)>>1)]}));
+const items=k=>k==='open'?endsOf(paths).filter(e=>paths[e.i].op==='c').map(e=>e.q):k==='dbl'?twice(paths):chk?chk[k]:[];
+function marks(){$('marks').innerHTML=[...kinds()].reverse().map(([k,c])=>items(k).map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="${(k==='open'?9:7)*px}" fill="${k==='open'?'none':c}" fill-opacity=".22" stroke="${c}" stroke-width="${2.5*px}"/>`).join('')).join('')+(look?`<circle cx="${look.q[0]}" cy="${look.q[1]}" r="${18*px}" class="pulse" fill="#ffc62b" fill-opacity=".35" stroke="#1d1b19" stroke-width="${2*px}"/>`:'')}
+function list(){const l=kinds().filter(k=>items(k[0]).length);$('checks').innerHTML=l.map(([k,c,t])=>{const n=items(k).length;return`<li><button data-k="${k}"><b>${n}</b><span>${n===1?t.replace('places','place').replace('pieces','piece').replace('spots','spot').replace('crossings, which are','crossing, which is'):t} <u>Show me</u></span></button></li>`}).join('')||(box?paths.some(p=>p.op==='c')||$('border').checked?'<li class="good"><svg class="i" viewBox="0 0 32 32"><path d="M5 17l8 8L27 8"/></svg>No problems found.</li>':'<li>Every line will be etched, so nothing gets cut out. To cut a shape, go back and tap its outline until it turns red.</li>':'')}
+let key='',last=null;function plan(){if(!$('puz').checked){chk=null;list();return}const k=paths.map(p=>p.id+p.op+(p.len|0)).join()+scale+$('wood').value;if(k===key){list();return}key=k;chk=null;list();clearTimeout(ct);ct=setTimeout(()=>{chk=check();list();marks()},150)}
+$('checks').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const l=items(b.dataset.k);if(!l.length)return;const i=pos[b.dataset.k]=((pos[b.dataset.k]??-1)+1)%l.length,q=l[i];if(at1!==3)step(3);pick('m');zoom=Math.max(zoom,4);draw(true);center(q);$('view').scrollIntoView({block:'center'});toast(`Spot ${i+1} of ${l.length}. Drag the line to fix it.`)};
+$('wood').onchange=()=>draw(true);
+/* ---------- file ---------- */
+function svg(){const hw=+$('hair').value,bd=$('border').checked,m=bd?(+$('margin').value||0)*U():0,pad=m+(framed()&&!bd?0:hw/2+.2),W=box[2]*scale+2*pad,H=box[3]*scale+2*pad,f=q=>[(q[0]-box[0])*scale+pad,(q[1]-box[1])*scale+pad];
+ const G=(id,o,x='')=>{const l=paths.filter(p=>p.op===o);return l.length||x?`  <g id="${id}" inkscape:groupmode="layer" inkscape:label="${id}" fill="none" stroke="${COL[o]}" stroke-width="${hw}">\n${l.map(p=>`    <path d="${dstr(p,f)}"/>`).join('\n')}${x}\n  </g>\n`:''};
+ const fl=paths.filter(p=>p.op==='e');
+ return`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="${num(W)}mm" height="${num(H)}mm" viewBox="0 0 ${num(W)} ${num(H)}">\n`+(fl.length?`  <g id="etch-fill" inkscape:groupmode="layer" inkscape:label="etch fill">\n    <path fill="#000000" fill-rule="evenodd" stroke="none" d="${fl.map(p=>dstr(p,f)).join('')}"/>\n  </g>\n`:'')+G('etch','s')+G('cut','c',bd?`\n    <rect x="${num(pad-m)}" y="${num(pad-m)}" width="${num(W-2*(pad-m))}" height="${num(H-2*(pad-m))}"/>`:'')+'</svg>\n'}
+let dl;const api=window.claude?.use;if(api)window.claude.use('downloads').then(d=>dl=d).catch(()=>dl=null);
+const saved=n=>dialog('Saved','<svg class="tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l8 8 15-17"/></svg><p id="sv"></p><p style="margin-top:12px">Next, send that file to the person with the laser.</p>',[['Done',null,1],['Start a new sketch',()=>{store.now();$('resume').hidden=false;step(1)}]]);
+async function save(){const n=($('name').value.trim().replace(/[^\p{L}\p{N} ._-]/gu,'')||'sketch')+'.svg',t=svg(),ok=()=>{saved();$('sv').textContent='The file is called '+n+'. Look for it in your Downloads folder.'};
+ if(!api){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'image/svg+xml'}));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),9e3);ok();return}
+ if(!dl)return dl===null?dialog('Saving is turned off here','<p>This page can’t save files for you. You can copy the file’s code and paste it into an email instead.</p>',[['Copy the code',()=>$('copy').click(),1],['Close',null]]):toast('Still getting ready. Try again in a moment.');
+ try{await dl.save({filename:n,data:new Blob([t],{type:'image/svg+xml'})});ok()}catch{toast('The file was not saved. Please try again.',{stay:1})}}
+$('save').onclick=()=>{const o=items('open').length,d=items('dbl').length;if(!o&&!d)return save();dialog('Save it as it is?',`<p>${o?`${o===1?'One cut line stops':o+' cut lines stop'} short, so a piece may not come loose. `:''}${d?`The laser would cut ${d===1?'one place':d+' places'} twice.`:''}</p>`,[['Show me',()=>$('checks').querySelector('button').click(),1],['Save anyway',save]])};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(svg());say('Copied.')}catch{say('Copying was blocked by the browser.')}};
+/* remembered settings */
+const KEEP=['wood','unit','hair','smooth','speck','gap'];try{const s=JSON.parse(localStorage.getItem('sketch-v2')||'{}');for(const i of KEEP)if(s[i]!==undefined)$(i).value=s[i];if($('unit').value==='mm')$('unit').onchange()}catch{}
+for(const i of KEEP)$(i).addEventListener('change',()=>{try{localStorage.setItem('sketch-v2',JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,$(k).value]))))}catch{}});
+/* sample: a pen sketch of a fish with a gap, a doubled stroke, a tail that overshoots and a faint line */
+function sample(){const c=document.createElement('canvas');c.width=1500;c.height=1180;const x=c.getContext('2d');x.fillStyle='#8a5a34';x.fillRect(0,0,1500,1180);x.strokeStyle='#7a4d2b';x.lineWidth=5;for(let y=30;y<1180;y+=58){x.beginPath();x.moveTo(0,y);x.bezierCurveTo(500,y+22,900,y-22,1500,y+8);x.stroke()}
+ const P=[[96,84],[1420,120],[1392,1108],[66,1092]];x.beginPath();P.forEach(p=>x.lineTo(...p));x.closePath();const g=x.createLinearGradient(100,100,1400,1100);g.addColorStop(0,'#fbfaf6');g.addColorStop(1,'#c9c6c0');x.fillStyle=g;x.fill();
+ x.translate(50,20);x.strokeStyle='#2b2a33';x.lineWidth=7;x.lineCap=x.lineJoin='round';const s=d=>x.stroke(new Path2D(d));
+ s('M700 820C480 830 320 730 250 590C330 400 560 300 780 370C900 408 985 480 1035 555C1100 500 1170 440 1245 425C1215 520 1210 640 1250 760C1170 740 1095 690 1022 614');s('M1035 628C960 730 860 795 742 815');
+ s('M560 352C600 270 700 215 830 235C810 290 812 330 846 420');s('M590 336C626 290 690 250 806 254');s('M610 818C640 880 700 920 775 925C762 880 770 835 800 800');
+ s('M470 372C530 470 535 690 462 782');s('M600 560C660 520 730 540 760 600C720 655 650 660 600 625C584 604 584 580 600 560Z');s('M690 430C720 445 740 470 745 500');s('M800 445C832 465 850 490 853 520');s('M850 600C872 625 875 660 860 690');s('M262 616C300 630 340 626 372 610');
+ x.strokeStyle='rgba(60,60,75,.2)';s('M1110 560C1140 575 1165 580 1200 578');
+ x.fillStyle='#2b2a33';x.beginPath();x.arc(385,515,20,0,7);x.fill();
+ $('paper').value='215.9x279.4';paths=[];skip=[];hist=[];fresh=true;qSkip=false;zoom=1;cust();$('preset').value='auto';show(c,findPaper(c)||P);$('name').value='sample fish';store.put('photo',c.toDataURL('image/jpeg',.9));toast('This is a practice sketch. The dots are already on the corners.')}
+$('sample').onclick=sample;
+store.get('work').then(w=>{if(w&&w.cor)$('resume').hidden=false});
+$('resume').onclick=async()=>{const w=await store.get('work'),u=await store.get('photo');if(!w||!u)return toast('That sketch is no longer here. Please choose the photo again.');const im=new Image();im.src=u;await im.decode();const c=document.createElement('canvas');c.width=im.width;c.height=im.height;c.getContext('2d').drawImage(im,0,0);for(const k in w.f)if($(k).type==='checkbox')$(k).checked=w.f[k];else $(k).value=w.f[k];lastU=$('unit').value;$('woodbox').hidden=!$('puz').checked;cust();paths=[];hist=[];show(c,w.cor);skip=w.skip;qSkip=w.qSkip;if(!w.dirty&&w.paths.length){step(3,true);load1(true);setTimeout(()=>{warp();paths=w.paths;paths.lw=w.lw;paths.X=w.X;nid=1+Math.max(...paths.map(p=>p.id));scale=w.scale;keepW=0;dirty=false;fresh=false;asked=true;load1(false);draw();toast('Welcome back. Here is your sketch.')},140)}};
+step(1);
+}
+</script></body></html>
